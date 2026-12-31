@@ -1,15 +1,29 @@
+import { useMemo, useState } from 'react';
 import { Lock } from 'lucide-react';
 import { BlockedDutyRecord } from '../types';
 import { formatHebrewDateTime } from '../lib/dateUtils';
+import { formatUnitLabel, matchesUnitFilter } from '../lib/unitUtils';
+import { UnitFilterBar, UnitFilterValue } from './UnitFilterBar';
 
 interface DutyOfficerViewProps {
   blockedDuties: BlockedDutyRecord[];
 }
 
 export function DutyOfficerView({ blockedDuties }: DutyOfficerViewProps) {
+  const [unitFilter, setUnitFilter] = useState<UnitFilterValue>({
+    battalion: '',
+    company: '',
+    platoon: '',
+  });
+
+  const filtered = useMemo(
+    () => blockedDuties.filter((row) => matchesUnitFilter(row.מזהה_חייל, unitFilter)),
+    [blockedDuties, unitFilter]
+  );
+
   return (
     <section className="rounded-xl border border-[#E2E8F0] bg-white p-5 sm:p-6">
-      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-3">
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold text-[#0F172A]">
             תאריכים ושעות חסומים לשיבוץ תורנויות
@@ -19,31 +33,39 @@ export function DutyOfficerView({ blockedDuties }: DutyOfficerViewProps) {
           </p>
         </div>
         <span className="text-xs text-[#64748B] tabular-nums">
-          {blockedDuties.length} חסימות פעילות
+          {filtered.length} חסימות פעילות
         </span>
       </div>
 
+      <div className="mb-4">
+        <UnitFilterBar value={unitFilter} onChange={setUnitFilter} />
+      </div>
+
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[520px] border-collapse text-right text-sm">
+        <table className="w-full min-w-[600px] border-collapse text-right text-sm">
           <thead>
             <tr className="border-b border-[#E2E8F0] text-xs font-medium text-[#64748B]">
               <th className="py-2.5 pl-3 pr-2 font-medium">מזהה חייל</th>
+              <th className="py-2.5 px-3 font-medium">מסגרת (G#P#M#)</th>
               <th className="py-2.5 px-3 font-medium">מועד תור קבוע (חסום לתורנות)</th>
               <th className="py-2.5 pr-3 pl-2 font-medium">סטטוס</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[#F1F5F9]">
-            {blockedDuties.length === 0 ? (
+            {filtered.length === 0 ? (
               <tr>
-                <td colSpan={3} className="py-8 text-center text-sm text-[#64748B]">
-                  אין תורים או חלונות זמן חסומים כרגע.
+                <td colSpan={4} className="py-8 text-center text-sm text-[#64748B]">
+                  אין תורים או חלונות זמן חסומים התואמים לסינון הנוכחי.
                 </td>
               </tr>
             ) : (
-              blockedDuties.map((row, idx) => (
+              filtered.map((row, idx) => (
                 <tr key={`${row.מזהה_חייל}-${row.מועד_תור_קבוע}-${idx}`} className="hover:bg-[#F8FAFC]">
                   <td className="py-3 pl-3 pr-2 font-mono text-sm font-semibold text-[#0F172A]">
                     {row.מזהה_חייל}
+                  </td>
+                  <td className="py-3 px-3 text-xs text-[#475569]">
+                    {formatUnitLabel(row.מזהה_חייל) || '—'}
                   </td>
                   <td className="py-3 px-3 font-mono text-xs text-[#334155] tabular-nums">
                     {formatHebrewDateTime(row.מועד_תור_קבוע)}

@@ -13,12 +13,12 @@ async function callBackend(action, payload = {}) {
   return json.data;
 }
 
-// דוגמה לכניסת מפקד או חייל:
-// const dashboard = await callBackend('loginAndFetch', { userId: 'CMD-P1', pin: '2222' });`;
+// דוגמה לכניסת מפקד או חייל (בפורמט G#P#M#):
+// const dashboard = await callBackend('loginAndFetch', { userId: 'G1P1M1-CMD', pin: '2222' });`;
 
 export const WEBHOOK_INBOUND_SUBMIT = `{
   "action": "submitRequest",
-  "soldierId": "P1-04",
+  "soldierId": "G1P1M1-04",
   "channel": "WhatsApp",
   "requestType": "שגרה",
   "constraints": "פנוי אחה\\"צ"
@@ -30,10 +30,10 @@ export const WEBHOOK_INBOUND_APPROVE = `{
 }`;
 
 export const WEBHOOK_OUTBOUND_SAMPLE = `{
-  "targetId": "CMD-P1",
+  "targetId": "G1P1M1-CMD",
   "targetRole": "חופל",
   "type": "APPROVAL_NEEDED",
-  "message": "בקשת מפגש חופ\\"ל (שגרה) מחייל P1-04. אילוצים: פנוי אחה\\"צ. לאישור אוטומטי השב: אשר REQ-104201"
+  "message": "בקשת מפגש חופ\\"ל (שגרה) מחייל G1P1M1-04. אילוצים: פנוי אחה\\"צ. לאישור אוטומטי השב: אשר REQ-104201"
 }`;
 
 export const GITHUB_ACTIONS_YAML = `name: Deploy to GitHub Pages
@@ -93,6 +93,11 @@ function doPost(e) {
     else if (action === 'addAvailabilitySlot') data = addAvailabilitySlot(body);
     else if (action === 'updateFollowUp') data = updateFollowUp(body);
     else if (action === 'exportMilitary') data = exportMilitary(body);
+    else if (action === 'listUsers') data = listUsers(body);
+    else if (action === 'setUserPin') data = setUserPin(body);
+    else if (action === 'upsertUser') data = upsertUser(body);
+    else if (action === 'deleteUser') data = deleteUser(body);
+    else if (action === 'sendBackupEmail') data = sendBackupEmail(body);
     else throw new Error('Unknown action: ' + action);
 
     return jsonOut({ ok: true, data: data });
@@ -115,6 +120,51 @@ function sendWhatsAppNotification(targetId, targetRole, type, message) {
     contentType: 'application/json',
     payload: JSON.stringify({ targetId, targetRole, type, message }),
     muteHttpExceptions: true
+  });
+}
+
+/**
+ * שליחת גיבוי יומי כפול (JSON + CSV) לדוא"ל שמוגדר ע"י האדמין (Chief Hopelet)
+ */
+function sendBackupEmail(body) {
+  const email = String(body.targetEmail || PropertiesService.getScriptProperties().getProperty('ADMIN_BACKUP_EMAIL') || '').trim();
+  if (!email) throw new Error('לא הוגדרה כתובת דוא"ל לגיבוי');
+
+  const dateTag = Utilities.formatDate(new Date(), 'Asia/Jerusalem', 'yyyy-MM-dd_HHmm');
+  const jsonBlob = Utilities.newBlob(body.backupJson || '{}', 'application/json', 'hofel_backup_' + dateTag + '.json');
+  const csvBlob = Utilities.newBlob('\\uFEFF' + (body.backupCsv || ''), 'text/csv', 'hofel_backup_' + dateTag + '_duplicate.csv');
+
+  MailApp.sendEmail({
+    to: email,
+    subject: body.subject || ('גיבוי יומי מערכת חופ"ל (בלמ"ס) — ' + dateTag),
+    body: 'מצורפים שני עותקי גיבוי (JSON + CSV) מרמת טופס 102 בלבד.',
+    attachments: [jsonBlob, csvBlob]
+  });
+  return { sentTo: email, at: new Date().toISOString() };
+}
+
+/**
+ * הרץ פעם אחת מתוך עורך Apps Script להפעלת גיבוי יומי אוטומטי
+ */
+function setupDailyBackupTrigger() {
+  ScriptApp.getProjectTriggers()
+    .filter(function(t) { return t.getHandlerFunction() === 'runScheduledDailyBackup'; })
+    .forEach(function(t) { ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('runScheduledDailyBackup').timeBased().everyDays(1).atHour(22).create();
+}
+
+function runScheduledDailyBackup() {
+  const email = PropertiesService.getScriptProperties().getProperty('ADMIN_BACKUP_EMAIL');
+  if (!email) return;
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const payload = {};
+  ss.getSheets().forEach(function(sheet) {
+    payload[sheet.getName()] = sheet.getDataRange().getValues();
+  });
+  sendBackupEmail({
+    targetEmail: email,
+    backupJson: JSON.stringify({ createdAt: new Date().toISOString(), sheets: payload }),
+    backupCsv: ''
   });
 }
 

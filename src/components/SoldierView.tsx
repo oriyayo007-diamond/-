@@ -7,6 +7,7 @@ import {
   scanForm102Warnings,
   treatmentStatusLabel,
 } from '../lib/dateUtils';
+import { formatUnitLabel, parseUnitId } from '../lib/unitUtils';
 import { getApprovalLabelColor } from '../lib/backend';
 
 interface SoldierViewProps {
@@ -87,9 +88,19 @@ export function SoldierView({
                 type="text"
                 value={soldierId}
                 onChange={(e) => setSoldierId(e.target.value)}
+                placeholder="G1P1M1-04"
                 required
                 className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2.5 font-mono text-sm text-[#0F172A] focus:border-[#1B365D]"
               />
+              {soldierId.trim() && (
+                <p
+                  className={`mt-1 text-[11px] ${
+                    parseUnitId(soldierId).isValid ? 'text-[#15803D]' : 'text-[#64748B]'
+                  }`}
+                >
+                  {formatUnitLabel(soldierId) || 'פורמט: G[1-3]P[1-5]M[1-5]-XX'}
+                </p>
+              )}
             </div>
 
             <div className="md:col-span-4">

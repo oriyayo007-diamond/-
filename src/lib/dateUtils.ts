@@ -113,6 +113,8 @@ export function roleLabel(role: UserRole): string {
       return 'חופ"ל';
     case 'אחראי_תורנויות':
       return 'אחראי תורנויות';
+    case 'אדמין':
+      return 'אדמין (מנהלת מערכת)';
     default:
       return role;
   }

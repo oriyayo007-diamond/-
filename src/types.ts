@@ -4,7 +4,8 @@ export type UserRole =
   | 'ממ'
   | 'מפ'
   | 'חופל'
-  | 'אחראי_תורנויות';
+  | 'אחראי_תורנויות'
+  | 'אדמין';
 
 export type RequestType = 'שגרה' | 'מעקב' | 'דחוף';
 export type InputChannel = 'WebForm' | 'WhatsApp' | 'ידני';
@@ -64,6 +65,7 @@ export interface AuthSession {
   userId: string;
   pin: string;
   role: UserRole;
+  unitCode?: string;
   data: DashboardData;
   mode: BackendMode;
 }
@@ -92,6 +94,70 @@ export interface DemoAccount {
   userId: string;
   pin: string;
   role: UserRole;
+  unitCode: string;
   label: string;
   scopeNote: string;
+}
+
+export interface ManagedUser {
+  userId: string;
+  pin: string;
+  role: UserRole;
+  unitCode: string; // "ALL", "G1", "G1P1", "G1P1M1", etc.
+  label: string;
+  active: boolean;
+  isProtected?: boolean;
+  updatedAt?: string;
+}
+
+export interface BackupSettings {
+  autoDailyEnabled: boolean;
+  backupHour: number; // 0-23
+  adminEmail: string;
+  enableFileDuplicate: boolean; // JSON + CSV duplicate downloads
+  enableFirebaseBackup: boolean;
+  includePinsInBackup: boolean;
+  lastRunDate: string; // YYYY-MM-DD
+  lastRunAt: string; // ISO
+}
+
+export interface BackupSnapshot {
+  version: string;
+  createdAt: string;
+  createdBy: string;
+  trigger: 'auto_daily' | 'manual';
+  checksumSha256: string;
+  includesPins: boolean;
+  counts: {
+    users: number;
+    requests: number;
+    tracking: number;
+    slots: number;
+    webhookLog: number;
+  };
+  data: {
+    users: ManagedUser[];
+    requests: RequestRecord[];
+    tracking: TrackingRecord[];
+    slots: AvailabilitySlot[];
+    webhookLog: WebhookEvent[];
+  };
+}
+
+export interface BackupHistoryEntry {
+  id: string;
+  createdAt: string;
+  dateKey: string;
+  trigger: 'auto_daily' | 'manual';
+  checksumSha256: string;
+  counts: BackupSnapshot['counts'];
+  destinations: {
+    localStore: 'ok';
+    fileDuplicate: 'downloaded' | 'skipped';
+    firebase: 'pending_setup' | 'skipped';
+    email: 'sent' | 'queued_local' | 'skipped' | 'error';
+  };
+  emailTarget?: string;
+  emailError?: string;
+  snapshot: BackupSnapshot;
 }

@@ -23,7 +23,9 @@ import {
   toDateTimeLocalInput,
   treatmentStatusLabel,
 } from '../lib/dateUtils';
+import { formatUnitLabel, matchesUnitFilter, parseUnitId } from '../lib/unitUtils';
 import { getApprovalLabelColor } from '../lib/backend';
+import { UnitFilterBar, UnitFilterValue } from './UnitFilterBar';
 
 interface MedicViewProps {
   requests: RequestRecord[];
@@ -77,9 +79,24 @@ export function MedicView({
 
   // Slot selection per request
   const [selectedSlotByReq, setSelectedSlotByReq] = useState<Record<string, string>>({});
+  const [unitFilter, setUnitFilter] = useState<UnitFilterValue>({
+    battalion: '',
+    company: '',
+    platoon: '',
+  });
 
   const freeSlots = useMemo(() => slots.filter((s) => s.status === 'פנוי'), [slots]);
   const noteWarnings = useMemo(() => scanForm102Warnings(trkNote), [trkNote]);
+
+  const filteredRequests = useMemo(
+    () => requests.filter((r) => matchesUnitFilter(r.מזהה_חייל, unitFilter)),
+    [requests, unitFilter]
+  );
+
+  const filteredTracking = useMemo(
+    () => tracking.filter((t) => matchesUnitFilter(t.מזהה_חייל, unitFilter)),
+    [tracking, unitFilter]
+  );
 
   const previewDeadlines = useMemo(
     () => computeDeadlines(trkStatus, trkAppt),
@@ -279,10 +296,19 @@ export function MedicView({
                   type="text"
                   value={trkSoldierId}
                   onChange={(e) => setTrkSoldierId(e.target.value)}
-                  placeholder="P1-04"
+                  placeholder="G1P1M1-04"
                   required
                   className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 font-mono text-sm text-[#0F172A]"
                 />
+                {trkSoldierId.trim() && (
+                  <p
+                    className={`mt-1 text-[11px] ${
+                      parseUnitId(trkSoldierId).isValid ? 'text-[#15803D]' : 'text-[#64748B]'
+                    }`}
+                  >
+                    {formatUnitLabel(trkSoldierId) || 'פורמט: G[1-3]P[1-5]M[1-5]-XX'}
+                  </p>
+                )}
               </div>
 
               <div>
@@ -406,6 +432,14 @@ export function MedicView({
         </section>
       </div>
 
+      {/* Unit Hierarchy Filter Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-white px-5 py-3.5">
+        <span className="text-xs font-semibold text-[#0F172A]">
+          סינון לפי מסגרת (G#P#M#)
+        </span>
+        <UnitFilterBar value={unitFilter} onChange={setUnitFilter} />
+      </div>
+
       {/* All Requests */}
       <section className="rounded-xl border border-[#E2E8F0] bg-white p-5 sm:p-6">
         <div className="mb-3 flex items-baseline justify-between gap-4">
@@ -413,7 +447,7 @@ export function MedicView({
             כלל הבקשות ושיבוץ ידני
           </h3>
           <span className="text-xs text-[#64748B] tabular-nums">
-            {requests.length} בקשות
+            {filteredRequests.length} בקשות
           </span>
         </div>
 
@@ -431,14 +465,14 @@ export function MedicView({
               </tr>
             </thead>
             <tbody className="divide-y divide-[#F1F5F9]">
-              {requests.length === 0 ? (
+              {filteredRequests.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-8 text-center text-sm text-[#64748B]">
-                    אין בקשות רשומות במערכת.
+                    אין בקשות רשומות התואמות לסינון המסגרת.
                   </td>
                 </tr>
               ) : (
-                requests.map((r) => {
+                filteredRequests.map((r) => {
                   const chosen = selectedSlotByReq[r.מזהה_בקשה] || '';
                   const isBusy = busyReqId === r.מזהה_בקשה;
                   return (
@@ -446,8 +480,15 @@ export function MedicView({
                       <td className="py-3 pl-3 pr-2 font-mono text-xs text-[#475569] tabular-nums">
                         {r.מזהה_בקשה}
                       </td>
-                      <td className="py-3 px-3 font-mono text-sm font-semibold text-[#0F172A] tabular-nums">
-                        {r.מזהה_חייל}
+                      <td className="py-3 px-3">
+                        <div className="font-mono text-sm font-semibold text-[#0F172A] tabular-nums">
+                          {r.מזהה_חייל}
+                        </div>
+                        {formatUnitLabel(r.מזהה_חייל) && (
+                          <div className="mt-0.5 text-[11px] text-[#64748B]">
+                            {formatUnitLabel(r.מזהה_חייל)}
+                          </div>
+                        )}
                       </td>
                       <td className="py-3 px-3 text-xs text-[#64748B]">{r.ערוץ_קלט}</td>
                       <td
@@ -530,10 +571,17 @@ export function MedicView({
               </tr>
             </thead>
             <tbody className="divide-y divide-[#F1F5F9]">
-              {tracking.map((t) => (
+              {filteredTracking.map((t) => (
                 <tr key={t.מזהה_חייל} className="hover:bg-[#F8FAFC]">
-                  <td className="py-3 pl-3 pr-2 font-mono text-sm font-semibold text-[#0F172A]">
-                    {t.מזהה_חייל}
+                  <td className="py-3 pl-3 pr-2">
+                    <div className="font-mono text-sm font-semibold text-[#0F172A]">
+                      {t.מזהה_חייל}
+                    </div>
+                    {formatUnitLabel(t.מזהה_חייל) && (
+                      <div className="mt-0.5 text-[11px] text-[#64748B]">
+                        {formatUnitLabel(t.מזהה_חייל)}
+                      </div>
+                    )}
                   </td>
                   <td className="py-3 px-3 text-xs text-[#334155]">
                     {treatmentStatusLabel(t.סטטוס_טיפול)}

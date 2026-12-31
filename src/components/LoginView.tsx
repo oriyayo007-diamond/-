@@ -1,7 +1,17 @@
-import { useState, FormEvent } from 'react';
-import { ShieldAlert, ArrowLeft, Server } from 'lucide-react';
+import { useState, useMemo, FormEvent } from 'react';
+import { ShieldAlert, ArrowLeft, Server, Eye, EyeOff } from 'lucide-react';
 import { BackendConfig, DemoAccount } from '../types';
 import { DEMO_ACCOUNTS } from '../lib/backend';
+import {
+  BATTALIONS,
+  COMPANIES,
+  PLATOONS,
+  buildUnitCode,
+  formatUnitLabel,
+  getRoleSuffixLabel,
+  parseUnitId,
+} from '../lib/unitUtils';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface LoginViewProps {
   config: BackendConfig;
@@ -20,6 +30,29 @@ export function LoginView({
 }: LoginViewProps) {
   const [userId, setUserId] = useState('');
   const [pin, setPin] = useState('');
+  const [showPin, setShowPin] = useState(false);
+  const [selG, setSelG] = useState('');
+  const [selP, setSelP] = useState('');
+  const [selM, setSelM] = useState('');
+  const [selRoleSuffix, setSelRoleSuffix] = useState('');
+  const [bannerError, setBannerError] = useState(false);
+
+  const parsedId = useMemo(() => parseUnitId(userId), [userId]);
+  const parsedLabel = useMemo(() => formatUnitLabel(userId), [userId]);
+
+  function applyUnitBuilder(g: string, p: string, m: string, suffix: string) {
+    setSelG(g);
+    setSelP(p);
+    setSelM(m);
+    setSelRoleSuffix(suffix);
+    const built = buildUnitCode(
+      g ? Number(g) : '',
+      p ? Number(p) : '',
+      m ? Number(m) : '',
+      suffix
+    );
+    if (built) setUserId(built);
+  }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -28,14 +61,43 @@ export function LoginView({
   }
 
   function fillDemo(acc: DemoAccount) {
+    const parsed = parseUnitId(acc.userId);
+    setSelG(parsed.battalion ? String(parsed.battalion) : '');
+    setSelP(parsed.company ? String(parsed.company) : '');
+    setSelM(parsed.platoon ? String(parsed.platoon) : '');
+    setSelRoleSuffix(parsed.suffix || '');
     setUserId(acc.userId);
     setPin(acc.pin);
   }
 
   return (
-    <div className="mx-auto max-w-[1100px] px-4 py-8 sm:px-6 lg:py-12">
+    <div className="mx-auto max-w-[1100px] px-4 py-6 sm:px-6 lg:py-8">
+      {/* Topographic Brand Header Banner */}
+      <section className="mb-6 overflow-hidden rounded-xl border border-[#E2E8F0] bg-[#F7F3E6]">
+        {!bannerError ? (
+          <div className="relative flex w-full items-center justify-center">
+            <img
+              src="./header-banner.jpg"
+              alt="סמל חופלת על רקע מפה טופוגרפית"
+              referrerPolicy="no-referrer"
+              onError={() => setBannerError(true)}
+              className="max-h-[220px] w-full object-contain sm:max-h-[260px]"
+            />
+          </div>
+        ) : (
+          <div className="flex flex-col items-center justify-center gap-3 py-8">
+            <img
+              src="./logo-emblem.png"
+              alt="סמל חופלת"
+              className="h-24 w-24 rounded-full object-cover"
+            />
+            <span className="font-display text-2xl font-bold text-[#6E1D23]">חופלת</span>
+          </div>
+        )}
+      </section>
+
       {/* Balamas / Form 102 Classification Notice */}
-      <div className="mb-8 flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50/80 px-4 py-3 text-sm text-amber-950">
+      <div className="mb-6 flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50/80 px-4 py-3 text-sm text-amber-950">
         <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[#B45309]" aria-hidden="true" />
         <p className="leading-relaxed">
           <strong className="font-semibold">הנחיית סיווג וסודיות (בלמ״ס): </strong>
@@ -43,27 +105,112 @@ export function LoginView({
         </p>
       </div>
 
-      <div className="grid grid-cols-1 items-stretch gap-8 lg:grid-cols-12">
+      <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-12">
         {/* Main Sign-in Column */}
         <section className="flex flex-col justify-between rounded-xl border border-[#E2E8F0] bg-white p-6 sm:p-8 lg:col-span-5">
           <div>
-            <p className="mb-2 text-xs font-medium text-[#64748B]">
-              תיאום ומעקב · רמת טופס 102
-            </p>
-            <h1 className="text-2xl font-bold tracking-tight text-[#0F172A] sm:text-3xl">
-              כניסה למערכת חופ״ל ופיקוד
-            </h1>
-            <p className="mt-2 text-sm leading-relaxed text-[#475569]">
-              התחבר באמצעות המזהה האנונימי וקוד הגישה האישי (PIN) לצפייה בתצוגה המותאמת לתפקידך.
+            <div className="mb-3 flex items-center gap-3">
+              <img
+                src="./logo-emblem.png"
+                alt="סמל חופלת לנייד"
+                className="h-11 w-11 shrink-0 rounded-full object-cover md:hidden"
+              />
+              <div>
+                <p className="text-xs font-medium text-[#64748B]">
+                  G#P#M# · גדוד 1–3, פלוגה 1–5, מחלקה 1–5
+                </p>
+                <h1 className="text-2xl font-bold tracking-tight text-[#0F172A]">
+                  כניסה למערכת חופ״לת
+                </h1>
+              </div>
+            </div>
+            <p className="mt-1 text-sm leading-relaxed text-[#475569]">
+              הזן מזהה אנונימי (<span className="font-mono font-medium text-[#0F172A]">G#P#M#</span>, <span className="font-mono font-medium text-[#0F172A]">MEDIC-01..10</span> או <span className="font-mono font-medium text-[#0F172A]">Chief Hopelet</span>) וסיסמת גישה (PIN).
             </p>
 
-            <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+            {/* Quick Unit Builder */}
+            <div className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              <div>
+                <label htmlFor="selG" className="mb-1 block text-[11px] font-medium text-[#64748B]">
+                  גדוד
+                </label>
+                <select
+                  id="selG"
+                  value={selG}
+                  onChange={(e) => applyUnitBuilder(e.target.value, selP, selM, selRoleSuffix)}
+                  className="w-full rounded-lg border border-[#CBD5E1] bg-white px-2 py-2 text-xs font-medium text-[#0F172A]"
+                >
+                  <option value="">בחר</option>
+                  {BATTALIONS.map((g) => (
+                    <option key={g} value={String(g)}>
+                      G{g}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="selP" className="mb-1 block text-[11px] font-medium text-[#64748B]">
+                  פלוגה
+                </label>
+                <select
+                  id="selP"
+                  value={selP}
+                  onChange={(e) => applyUnitBuilder(selG, e.target.value, selM, selRoleSuffix)}
+                  className="w-full rounded-lg border border-[#CBD5E1] bg-white px-2 py-2 text-xs font-medium text-[#0F172A]"
+                >
+                  <option value="">ללא</option>
+                  {COMPANIES.map((p) => (
+                    <option key={p} value={String(p)}>
+                      P{p}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="selM" className="mb-1 block text-[11px] font-medium text-[#64748B]">
+                  מחלקה
+                </label>
+                <select
+                  id="selM"
+                  value={selM}
+                  onChange={(e) => applyUnitBuilder(selG, selP, e.target.value, selRoleSuffix)}
+                  className="w-full rounded-lg border border-[#CBD5E1] bg-white px-2 py-2 text-xs font-medium text-[#0F172A]"
+                >
+                  <option value="">ללא</option>
+                  {PLATOONS.map((m) => (
+                    <option key={m} value={String(m)}>
+                      M{m}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="selRole" className="mb-1 block text-[11px] font-medium text-[#64748B]">
+                  תפקיד
+                </label>
+                <select
+                  id="selRole"
+                  value={selRoleSuffix}
+                  onChange={(e) => applyUnitBuilder(selG, selP, selM, e.target.value)}
+                  className="w-full rounded-lg border border-[#CBD5E1] bg-white px-2 py-2 text-xs font-medium text-[#0F172A]"
+                >
+                  <option value="">חייל</option>
+                  <option value="CMD">CMD</option>
+                  <option value="MM">MM</option>
+                  <option value="MP">MP</option>
+                  <option value="MEDIC">MEDIC</option>
+                  <option value="DUTY">DUTY</option>
+                </select>
+              </div>
+            </div>
+
+            <form onSubmit={handleSubmit} className="mt-4 space-y-4">
               <div>
                 <label
                   htmlFor="loginId"
                   className="mb-1.5 block text-sm font-medium text-[#0F172A]"
                 >
-                  מזהה אנונימי (חייל / מפקד / חופ״ל)
+                  מזהה בעל תפקיד / חייל (G#P#M#)
                 </label>
                 <input
                   id="loginId"
@@ -71,10 +218,29 @@ export function LoginView({
                   autoComplete="username"
                   value={userId}
                   onChange={(e) => setUserId(e.target.value)}
-                  placeholder="לדוגמה: P1-04 או CMD-P1"
+                  placeholder="Chief Hopelet · MEDIC-01..10 · G1P1M1-04"
                   className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3.5 py-2.5 font-mono text-sm text-[#0F172A] placeholder:font-sans placeholder:text-[#94A3B8] focus:border-[#1B365D]"
                   required
                 />
+                {userId.trim() && (
+                  <p
+                    className={`mt-1.5 text-xs ${
+                      parsedId.isValid ||
+                      /^chief[\s_-]?hopelet$/i.test(userId.trim()) ||
+                      /^medic-(0?[1-9]|10)$/i.test(userId.trim())
+                        ? 'text-[#15803D]'
+                        : 'text-[#64748B]'
+                    }`}
+                  >
+                    {/^chief[\s_-]?hopelet$/i.test(userId.trim())
+                      ? 'אדמין ראשי · הרשאות מלאות וניהול סיסמאות'
+                      : /^medic-(0?[1-9]|10)$/i.test(userId.trim())
+                      ? 'חשבון חופ״ל · כלל המסגרת המוקצית'
+                      : parsedId.isValid
+                      ? `${parsedLabel}${parsedId.suffix ? ` · ${getRoleSuffixLabel(parsedId.suffix)}` : ''}`
+                      : 'תבנית: Chief Hopelet / MEDIC-01..10 / G[1-3]P[1-5]M[1-5]'}
+                  </p>
+                )}
               </div>
 
               <div>
@@ -82,18 +248,32 @@ export function LoginView({
                   htmlFor="loginPin"
                   className="mb-1.5 block text-sm font-medium text-[#0F172A]"
                 >
-                  קוד גישה אישי (PIN)
+                  סיסמה / קוד גישה אישי (PIN)
                 </label>
-                <input
-                  id="loginPin"
-                  type="password"
-                  autoComplete="current-password"
-                  value={pin}
-                  onChange={(e) => setPin(e.target.value)}
-                  placeholder="••••"
-                  className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3.5 py-2.5 font-mono text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#1B365D]"
-                  required
-                />
+                <div className="relative">
+                  <input
+                    id="loginPin"
+                    type={showPin ? 'text' : 'password'}
+                    autoComplete="current-password"
+                    value={pin}
+                    onChange={(e) => setPin(e.target.value)}
+                    placeholder="••••"
+                    className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3.5 py-2.5 pl-10 font-mono text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#1B365D]"
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPin((v) => !v)}
+                    aria-label={showPin ? 'הסתר סיסמה' : 'הצג סיסמה'}
+                    className="absolute left-3 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#0F172A]"
+                  >
+                    {showPin ? (
+                      <EyeOff className="h-4 w-4" aria-hidden="true" />
+                    ) : (
+                      <Eye className="h-4 w-4" aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
               </div>
 
               {error && (
@@ -113,6 +293,8 @@ export function LoginView({
                 <span>{loading ? 'מתחבר...' : 'התחבר למערכת'}</span>
                 <ArrowLeft className="h-4 w-4" aria-hidden="true" />
               </button>
+
+              <PWAInstallButton variant="card" />
             </form>
           </div>
 

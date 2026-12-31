@@ -6,6 +6,8 @@ import {
   formatHebrewDateTime,
   treatmentStatusLabel,
 } from '../lib/dateUtils';
+import { formatUnitLabel, matchesUnitFilter } from '../lib/unitUtils';
+import { UnitFilterBar, UnitFilterValue } from './UnitFilterBar';
 
 interface CommanderViewProps {
   requests: RequestRecord[];
@@ -28,6 +30,11 @@ export function CommanderView({
 }: CommanderViewProps) {
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState<'all' | 'דחוף' | 'שגרה' | 'מעקב'>('all');
+  const [unitFilter, setUnitFilter] = useState<UnitFilterValue>({
+    battalion: '',
+    company: '',
+    platoon: '',
+  });
   const [selectedSlotByReq, setSelectedSlotByReq] = useState<Record<string, string>>({});
 
   const freeSlots = useMemo(
@@ -40,6 +47,7 @@ export function CommanderView({
     return requests
       .filter((r) => r.סטטוס_אישור_מפקד === 'ממתין')
       .filter((r) => (typeFilter === 'all' ? true : r.סוג_בקשה === typeFilter))
+      .filter((r) => matchesUnitFilter(r.מזהה_חייל, unitFilter))
       .filter((r) =>
         q
           ? r.מזהה_חייל.toLowerCase().includes(q) ||
@@ -47,17 +55,19 @@ export function CommanderView({
             r.אילוצי_זמינות.toLowerCase().includes(q)
           : true
       );
-  }, [requests, search, typeFilter]);
+  }, [requests, search, typeFilter, unitFilter]);
 
   const filteredTracking = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return tracking.filter((t) =>
-      q
-        ? t.מזהה_חייל.toLowerCase().includes(q) ||
-          (t.הערה_מנהלתית || '').toLowerCase().includes(q)
-        : true
-    );
-  }, [tracking, search]);
+    return tracking
+      .filter((t) => matchesUnitFilter(t.מזהה_חייל, unitFilter))
+      .filter((t) =>
+        q
+          ? t.מזהה_חייל.toLowerCase().includes(q) ||
+            (t.הערה_מנהלתית || '').toLowerCase().includes(q)
+          : true
+      );
+  }, [tracking, search, unitFilter]);
 
   const kpis = useMemo(() => {
     const pendingCount = requests.filter((r) => r.סטטוס_אישור_מפקד === 'ממתין').length;
@@ -113,37 +123,41 @@ export function CommanderView({
       </section>
 
       {/* Search & Filter Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="relative w-full sm:max-w-xs">
-          <Search
-            className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#94A3B8]"
-            aria-hidden="true"
-          />
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="חיפוש לפי מזהה חייל או בקשה..."
-            className="w-full rounded-lg border border-[#CBD5E1] bg-white py-2 pr-9 pl-3 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#1B365D]"
-          />
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="relative w-full sm:max-w-xs">
+            <Search
+              className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#94A3B8]"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="חיפוש לפי מזהה חייל או בקשה..."
+              className="w-full rounded-lg border border-[#CBD5E1] bg-white py-2 pr-9 pl-3 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#1B365D]"
+            />
+          </div>
+
+          <div className="flex items-center gap-1 rounded-lg bg-[#E2E8F0]/70 p-1">
+            {(['all', 'דחוף', 'מעקב', 'שגרה'] as const).map((item) => (
+              <button
+                key={item}
+                type="button"
+                onClick={() => setTypeFilter(item)}
+                className={`whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                  typeFilter === item
+                    ? 'bg-white text-[#0F172A] shadow-xs'
+                    : 'text-[#475569] hover:text-[#0F172A]'
+                }`}
+              >
+                {item === 'all' ? 'הכל' : item}
+              </button>
+            ))}
+          </div>
         </div>
 
-        <div className="flex items-center gap-1 rounded-lg bg-[#E2E8F0]/70 p-1">
-          {(['all', 'דחוף', 'מעקב', 'שגרה'] as const).map((item) => (
-            <button
-              key={item}
-              type="button"
-              onClick={() => setTypeFilter(item)}
-              className={`whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-                typeFilter === item
-                  ? 'bg-white text-[#0F172A] shadow-xs'
-                  : 'text-[#475569] hover:text-[#0F172A]'
-              }`}
-            >
-              {item === 'all' ? 'הכל' : item}
-            </button>
-          ))}
-        </div>
+        <UnitFilterBar value={unitFilter} onChange={setUnitFilter} />
       </div>
 
       {/* Pending Approvals */}
@@ -186,8 +200,15 @@ export function CommanderView({
                       <td className="py-3 pl-3 pr-2 font-mono text-xs text-[#475569] tabular-nums">
                         {r.מזהה_בקשה}
                       </td>
-                      <td className="py-3 px-3 font-mono text-sm font-semibold text-[#0F172A] tabular-nums">
-                        {r.מזהה_חייל}
+                      <td className="py-3 px-3">
+                        <div className="font-mono text-sm font-semibold text-[#0F172A] tabular-nums">
+                          {r.מזהה_חייל}
+                        </div>
+                        {formatUnitLabel(r.מזהה_חייל) && (
+                          <div className="mt-0.5 text-[11px] text-[#64748B]">
+                            {formatUnitLabel(r.מזהה_חייל)}
+                          </div>
+                        )}
                       </td>
                       <td
                         className={`py-3 px-3 text-xs font-semibold ${
@@ -295,8 +316,15 @@ export function CommanderView({
                   const sla14 = evaluateDeadline(t.יעד_גג_14_יום);
                   return (
                     <tr key={t.מזהה_חייל} className="hover:bg-[#F8FAFC]">
-                      <td className="py-3 pl-3 pr-2 font-mono text-sm font-semibold text-[#0F172A] tabular-nums">
-                        {t.מזהה_חייל}
+                      <td className="py-3 pl-3 pr-2">
+                        <div className="font-mono text-sm font-semibold text-[#0F172A] tabular-nums">
+                          {t.מזהה_חייל}
+                        </div>
+                        {formatUnitLabel(t.מזהה_חייל) && (
+                          <div className="mt-0.5 text-[11px] text-[#64748B]">
+                            {formatUnitLabel(t.מזהה_חייל)}
+                          </div>
+                        )}
                       </td>
                       <td className="py-3 px-3 text-[#334155]">
                         {treatmentStatusLabel(t.סטטוס_טיפול)}
