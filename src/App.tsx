@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { RefreshCw, Server, ShieldAlert } from 'lucide-react';
+import { LogOut, Menu, RefreshCw, Server, X } from 'lucide-react';
 import {
   AuthSession,
   BackendConfig,
@@ -42,6 +42,7 @@ import { AdminView } from './components/AdminView';
 import { IntegrationModal } from './components/IntegrationModal';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { OfflineBanner } from './components/OfflineBanner';
+import { useViewport } from './hooks/useViewport';
 
 type SectionId = 'soldier' | 'commander' | 'medic' | 'duty' | 'admin';
 
@@ -82,9 +83,11 @@ function getDefaultTabForRole(role: UserRole): SectionId {
 }
 
 export default function App() {
+  const { isDesktop, isMobile } = useViewport();
   const [config, setConfig] = useState<BackendConfig>(() => loadBackendConfig());
   const [session, setSession] = useState<AuthSession | null>(null);
   const [activeTab, setActiveTab] = useState<SectionId>('soldier');
+  const [menuOpen, setMenuOpen] = useState(false);
   const [loginLoading, setLoginLoading] = useState(false);
   const [loginError, setLoginError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
@@ -212,6 +215,7 @@ export default function App() {
     setSession(null);
     setManagedUsers([]);
     setLoginError('');
+    setMenuOpen(false);
   }
 
   async function handleSetUserPin(targetUserId: string, newPin: string) {
@@ -521,32 +525,38 @@ export default function App() {
     }
   }
 
+  const activeTabLabel =
+    navTabs.find((t) => t.id === activeTab)?.label || 'חופ״לת ופיקוד';
+
   return (
-    <div className="min-h-screen bg-[#F6F8FA] text-[#0F172A]">
-      {/* Strict 3-Zone Top Bar */}
-      <header className="sticky top-0 z-30 border-b border-[#E2E8F0] bg-white">
-        <div className="mx-auto flex h-14 max-w-[1200px] items-center justify-between gap-3 px-4 sm:gap-8 sm:px-6">
-          {/* Zone 1: Compact circular emblem + single wordmark */}
+    <div className="min-h-screen bg-[#F5F6F8] text-[#0F172A]">
+      {/* Single Clean Sticky Header — adapts to mobile, tablet, and desktop with zero duplicate rows */}
+      <header className="sticky top-0 z-30 border-b border-[#E2E8F0] bg-[#F5F6F8]/95 backdrop-blur-sm">
+        <div className="mx-auto flex h-14 max-w-[1200px] items-center justify-between gap-3 px-4 sm:px-6">
+          {/* Brand / Active View Title */}
           <a
             href="#top"
             onClick={(e) => {
               e.preventDefault();
+              setMenuOpen(false);
               if (session) setActiveTab(getDefaultTabForRole(session.role));
             }}
-            className="flex shrink-0 items-center gap-2.5 whitespace-nowrap font-display text-base font-bold tracking-tight text-[#1B365D] sm:text-lg"
+            className="flex min-w-0 shrink items-center gap-2.5 whitespace-nowrap font-display text-base font-bold tracking-tight text-[#1B365D]"
           >
             <img
               src="./logo-emblem.png"
               alt="סמל חופלת"
               className="h-8 w-8 shrink-0 rounded-full object-cover"
             />
-            <span>חופ״לת ופיקוד</span>
+            <span className="truncate">
+              {isMobile && session ? activeTabLabel : 'חופ״לת ופיקוד'}
+            </span>
           </a>
 
-          {/* Zone 2: Concise single-line nav links */}
-          <nav className="hidden items-center gap-6 md:flex" aria-label="תצוגות ראשיות">
-            {session ? (
-              navTabs.map((t) => (
+          {/* Desktop inline navigation */}
+          {isDesktop && session && (
+            <nav className="flex items-center gap-6" aria-label="תצוגות ראשיות">
+              {navTabs.map((t) => (
                 <button
                   key={t.id}
                   type="button"
@@ -559,40 +569,164 @@ export default function App() {
                 >
                   {t.label}
                 </button>
-              ))
-            ) : (
-              <span className="shrink-0 whitespace-nowrap text-xs text-[#64748B]">
-                תיאום ומעקב מנהלתי · בלמ״ס
-              </span>
-            )}
-          </nav>
+              ))}
+            </nav>
+          )}
 
-          {/* Zone 3: Install + single primary action */}
-          <div className="flex shrink-0 items-center gap-2">
-            <PWAInstallButton variant="header" className="hidden sm:inline-flex" />
-            {session ? (
+          {/* Actions Zone: Desktop stays quiet & single-row; narrow screens collapse into one Menu button */}
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            {session && (
               <button
                 type="button"
-                onClick={handleLogout}
-                className="shrink-0 whitespace-nowrap rounded-lg border border-[#CBD5E1] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#0F172A] transition-colors hover:border-[#1B365D] hover:bg-[#F8FAFC]"
+                disabled={refreshing}
+                onClick={() => void refreshDashboard()}
+                aria-label="רענן נתונים"
+                title="רענן נתונים"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-[#334155] transition-colors hover:border-[#1B365D] hover:text-[#1B365D] disabled:opacity-60"
               >
-                התנתק
+                <RefreshCw
+                  className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`}
+                  aria-hidden="true"
+                />
               </button>
+            )}
+
+            {isDesktop ? (
+              <>
+                {session && (
+                  <button
+                    type="button"
+                    onClick={() => setShowIntegration(true)}
+                    aria-label="חיבור שרת ו-Webhook"
+                    title="חיבור שרת ו-Webhook"
+                    className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-[#334155] transition-colors hover:border-[#1B365D] hover:text-[#1B365D]"
+                  >
+                    <Server className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                )}
+                <PWAInstallButton variant="header" />
+                {session ? (
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#CBD5E1] bg-white px-3 text-xs font-semibold text-[#0F172A] transition-colors hover:border-[#1B365D]"
+                  >
+                    <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                    התנתק
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setShowIntegration(true)}
+                    className="h-9 shrink-0 whitespace-nowrap rounded-lg bg-[#1B365D] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#142A4A]"
+                  >
+                    חיבור שרת
+                  </button>
+                )}
+              </>
             ) : (
               <button
                 type="button"
-                onClick={() => setShowIntegration(true)}
-                className="shrink-0 whitespace-nowrap rounded-lg bg-[#1B365D] px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#142A4A]"
+                onClick={() => setMenuOpen((v) => !v)}
+                aria-expanded={menuOpen}
+                aria-label={menuOpen ? 'סגור תפריט' : 'פתח תפריט'}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#CBD5E1] bg-white px-3 text-xs font-semibold text-[#0F172A] transition-colors hover:border-[#1B365D]"
               >
-                חיבור שרת
+                {menuOpen ? (
+                  <X className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <Menu className="h-4 w-4" aria-hidden="true" />
+                )}
+                <span>תפריט</span>
               </button>
             )}
           </div>
         </div>
+
+        {/* Collapsible Mobile / Tablet Menu Drawer — replaces all duplicate tab bars & toolbars */}
+        {!isDesktop && menuOpen && (
+          <div className="border-t border-[#E2E8F0] bg-white px-4 py-3 shadow-sm sm:px-6">
+            {session ? (
+              <div className="mx-auto max-w-[1200px] space-y-3">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 border-b border-[#F1F5F9] pb-2.5 text-xs text-[#64748B]">
+                  <span className="font-mono font-semibold text-[#0F172A]">{session.userId}</span>
+                  {formatUnitLabel(session.userId) && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span>{formatUnitLabel(session.userId)}</span>
+                    </>
+                  )}
+                  <span aria-hidden="true">·</span>
+                  <span>{roleLabel(session.role)}</span>
+                </div>
+
+                {navTabs.length > 1 && (
+                  <nav className="grid grid-cols-1 gap-1 sm:grid-cols-2" aria-label="ניווט מכשיר">
+                    {navTabs.map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => {
+                          setActiveTab(t.id);
+                          setMenuOpen(false);
+                        }}
+                        className={`flex min-h-[42px] items-center rounded-lg px-3 text-right text-sm font-medium transition-colors ${
+                          activeTab === t.id
+                            ? 'bg-[#1B365D] text-white'
+                            : 'text-[#334155] hover:bg-[#F5F6F8]'
+                        }`}
+                      >
+                        {t.label}
+                      </button>
+                    ))}
+                  </nav>
+                )}
+
+                <div className="flex flex-wrap items-center gap-2 border-t border-[#F1F5F9] pt-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowIntegration(true);
+                      setMenuOpen(false);
+                    }}
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-[#F5F6F8] px-3 text-xs font-medium text-[#334155]"
+                  >
+                    <Server className="h-3.5 w-3.5" aria-hidden="true" />
+                    חיבור שרת ו-Webhook
+                  </button>
+                  <PWAInstallButton variant="header" />
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="mr-auto inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#CBD5E1] bg-white px-3 text-xs font-semibold text-[#B91C1C]"
+                  >
+                    <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                    התנתק
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="mx-auto flex max-w-[520px] flex-col gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowIntegration(true);
+                    setMenuOpen(false);
+                  }}
+                  className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-lg border border-[#CBD5E1] bg-white px-4 text-sm font-medium text-[#0F172A]"
+                >
+                  <Server className="h-4 w-4" aria-hidden="true" />
+                  חיבור שרת ו-Webhook
+                </button>
+                <PWAInstallButton variant="card" />
+              </div>
+            )}
+          </div>
+        )}
       </header>
 
       {/* Main Content */}
-      <main id="top" className="pb-16">
+      <main id="top" className="pb-14">
         {!session ? (
           <LoginView
             config={config}
@@ -602,79 +736,25 @@ export default function App() {
             onOpenIntegration={() => setShowIntegration(true)}
           />
         ) : (
-          <div className="mx-auto max-w-[1200px] space-y-5 px-4 py-6 sm:px-6">
-            {/* Compact Balamas reminder + workspace toolbar */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E8F0] pb-4">
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-                <span className="font-mono font-semibold text-[#0F172A]">{session.userId}</span>
-                {formatUnitLabel(session.userId) && (
-                  <>
-                    <span className="text-[#CBD5E1]" aria-hidden="true">·</span>
-                    <span className="text-xs font-medium text-[#475569]">
-                      {formatUnitLabel(session.userId)}
-                    </span>
-                  </>
-                )}
-                <span className="text-[#CBD5E1]" aria-hidden="true">·</span>
-                <span className="text-[#334155]">{roleLabel(session.role)}</span>
-                <span className="text-[#CBD5E1]" aria-hidden="true">·</span>
-                <span className="text-xs text-[#64748B]">
-                  {config.mode === 'live' ? 'מחובר ל-Apps Script' : 'מצב מקומי (localStorage)'}
-                </span>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-3">
-                <PWAInstallButton variant="link" className="sm:hidden" />
-                <button
-                  type="button"
-                  onClick={() => setShowIntegration(true)}
-                  className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium text-[#475569] underline-offset-4 hover:text-[#1B365D] hover:underline"
-                >
-                  <Server className="h-3.5 w-3.5" aria-hidden="true" />
-                  חיבור ו-Webhook
-                </button>
-                <button
-                  type="button"
-                  disabled={refreshing}
-                  onClick={() => void refreshDashboard()}
-                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs font-medium text-[#0F172A] transition-colors hover:border-[#1B365D] disabled:opacity-60"
-                >
-                  <RefreshCw
-                    className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`}
-                    aria-hidden="true"
-                  />
-                  רענן
-                </button>
-              </div>
-            </div>
-
-            {/* Mobile role tabs */}
-            {navTabs.length > 1 && (
-              <div className="flex items-center gap-1 overflow-x-auto rounded-lg bg-[#E2E8F0]/70 p-1 md:hidden">
-                {navTabs.map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => setActiveTab(t.id)}
-                    className={`flex-1 whitespace-nowrap rounded-md px-3 py-2 text-xs font-medium transition-colors ${
-                      activeTab === t.id
-                        ? 'bg-white text-[#0F172A] shadow-xs'
-                        : 'text-[#475569]'
-                    }`}
-                  >
-                    {t.label}
-                  </button>
-                ))}
+          <div className="mx-auto max-w-[1200px] space-y-5 px-4 py-4 sm:px-6 sm:py-6">
+            {/* Subtle single-line desktop session caption (no duplicate toolbar buttons) */}
+            {isDesktop && (
+              <div className="flex items-center justify-between text-xs text-[#64748B]">
+                <div className="flex items-center gap-2">
+                  <span className="font-mono font-semibold text-[#0F172A]">{session.userId}</span>
+                  {formatUnitLabel(session.userId) && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span>{formatUnitLabel(session.userId)}</span>
+                    </>
+                  )}
+                  <span aria-hidden="true">·</span>
+                  <span>{roleLabel(session.role)}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>{config.mode === 'live' ? 'חי (Apps Script)' : 'מצב מקומי'}</span>
+                </div>
               </div>
             )}
-
-            {/* Quiet Form 102 line */}
-            <div className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50/70 px-3.5 py-2 text-xs text-amber-950">
-              <ShieldAlert className="h-4 w-4 shrink-0 text-[#B45309]" aria-hidden="true" />
-              <span>
-                סיווג בלמ״ס — תיאום מנהלתי בלבד (טופס 102). אין להזין שמות מלאים, מ״א, אבחנות או ממצאים רפואיים.
-              </span>
-            </div>
 
             {/* Active Role Section */}
             {activeTab === 'soldier' && (
@@ -733,6 +813,11 @@ export default function App() {
                 onRestoreSnapshot={handleRestoreSnapshot}
               />
             )}
+
+            {/* Quiet single-line Form 102 footer caption */}
+            <p className="pt-2 text-center text-[11px] text-[#64748B]">
+              בלמ״ס · תיאום מנהלתי בלבד (טופס 102) · ללא שמות מלאים, מ״א או מידע רפואי
+            </p>
           </div>
         )}
       </main>

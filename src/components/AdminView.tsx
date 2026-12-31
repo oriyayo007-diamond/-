@@ -449,7 +449,23 @@ export function AdminView({
           />
         </div>
 
-        <div className="flex items-center gap-1 overflow-x-auto rounded-lg bg-[#E2E8F0]/70 p-1">
+        <div className="sm:hidden">
+          <select
+            aria-label="סינון לפי תפקיד"
+            value={roleFilter}
+            onChange={(e) => setRoleFilter(e.target.value as RoleFilter)}
+            className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm text-[#0F172A]"
+          >
+            <option value="all">הכל</option>
+            <option value="medics">חופ״לים (1–10)</option>
+            <option value="admin">אדמין</option>
+            <option value="commanders">מפקדים</option>
+            <option value="duty">תורנויות</option>
+            <option value="soldiers">חיילים</option>
+          </select>
+        </div>
+
+        <div className="hidden items-center gap-1 rounded-lg bg-[#E2E8F0]/70 p-1 sm:flex">
           {(
             [
               { id: 'all', label: 'הכל' },

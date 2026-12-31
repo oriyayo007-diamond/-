@@ -6,7 +6,7 @@
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
   --color-command: #1b365d;
   --color-command-hover: #142a4a;
-  --color-canvas: #f6f8fa;
+  --color-canvas: #f5f6f8;
   --color-surface: #ffffff;
   --color-hairline: #e2e8f0;
   --color-nominal: #15803d;
@@ -19,6 +19,14 @@
     direction: rtl;
     font-family: var(--font-sans);
     scroll-behavior: smooth;
+    background-color: #f5f6f8;
+    overflow-x: clip;
+  }
+
+  body {
+    background-color: #f5f6f8;
+    overflow-x: clip;
+    margin: 0;
   }
 
   h1, h2, h3, h4 {
