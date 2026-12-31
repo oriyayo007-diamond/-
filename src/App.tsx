@@ -216,6 +216,7 @@ export default function App() {
     setManagedUsers([]);
     setLoginError('');
     setMenuOpen(false);
+    setShowIntegration(false);
   }
 
   async function handleSetUserPin(targetUserId: string, newPin: string) {
@@ -525,8 +526,9 @@ export default function App() {
     }
   }
 
+  const isAdmin = session?.role === 'אדמין';
   const activeTabLabel =
-    navTabs.find((t) => t.id === activeTab)?.label || 'חופ״לת ופיקוד';
+    navTabs.find((t) => t.id === activeTab)?.label || 'חופ״לת';
 
   return (
     <div className="min-h-screen bg-[#F5F6F8] text-[#0F172A]">
@@ -549,7 +551,7 @@ export default function App() {
               className="h-8 w-8 shrink-0 rounded-full object-cover"
             />
             <span className="truncate">
-              {isMobile && session ? activeTabLabel : 'חופ״לת ופיקוד'}
+              {isMobile && session ? activeTabLabel : 'חופ״לת'}
             </span>
           </a>
 
@@ -593,7 +595,7 @@ export default function App() {
 
             {isDesktop ? (
               <>
-                {session && (
+                {isAdmin && (
                   <button
                     type="button"
                     onClick={() => setShowIntegration(true)}
@@ -605,7 +607,7 @@ export default function App() {
                   </button>
                 )}
                 <PWAInstallButton variant="header" />
-                {session ? (
+                {session && (
                   <button
                     type="button"
                     onClick={handleLogout}
@@ -613,14 +615,6 @@ export default function App() {
                   >
                     <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
                     התנתק
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setShowIntegration(true)}
-                    className="h-9 shrink-0 whitespace-nowrap rounded-lg bg-[#1B365D] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#142A4A]"
-                  >
-                    חיבור שרת
                   </button>
                 )}
               </>
@@ -683,17 +677,19 @@ export default function App() {
                 )}
 
                 <div className="flex flex-wrap items-center gap-2 border-t border-[#F1F5F9] pt-2.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowIntegration(true);
-                      setMenuOpen(false);
-                    }}
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-[#F5F6F8] px-3 text-xs font-medium text-[#334155]"
-                  >
-                    <Server className="h-3.5 w-3.5" aria-hidden="true" />
-                    חיבור שרת ו-Webhook
-                  </button>
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowIntegration(true);
+                        setMenuOpen(false);
+                      }}
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-[#F5F6F8] px-3 text-xs font-medium text-[#334155]"
+                    >
+                      <Server className="h-3.5 w-3.5" aria-hidden="true" />
+                      חיבור שרת ו-Webhook
+                    </button>
+                  )}
                   <PWAInstallButton variant="header" />
                   <button
                     type="button"
@@ -707,17 +703,6 @@ export default function App() {
               </div>
             ) : (
               <div className="mx-auto flex max-w-[520px] flex-col gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowIntegration(true);
-                    setMenuOpen(false);
-                  }}
-                  className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-lg border border-[#CBD5E1] bg-white px-4 text-sm font-medium text-[#0F172A]"
-                >
-                  <Server className="h-4 w-4" aria-hidden="true" />
-                  חיבור שרת ו-Webhook
-                </button>
                 <PWAInstallButton variant="card" />
               </div>
             )}
@@ -733,7 +718,6 @@ export default function App() {
             loading={loginLoading}
             error={loginError}
             onLogin={handleLogin}
-            onOpenIntegration={() => setShowIntegration(true)}
           />
         ) : (
           <div className="mx-auto max-w-[1200px] space-y-5 px-4 py-4 sm:px-6 sm:py-6">
@@ -822,8 +806,8 @@ export default function App() {
         )}
       </main>
 
-      {/* Integration & Deployment Modal */}
-      {showIntegration && (
+      {/* Integration & Deployment Modal — ADMIN only */}
+      {showIntegration && isAdmin && (
         <IntegrationModal
           config={config}
           webhookLog={webhookLog}

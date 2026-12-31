@@ -1,5 +1,5 @@
 import { useState, useMemo, FormEvent } from 'react';
-import { ArrowLeft, ChevronDown, Eye, EyeOff, Server } from 'lucide-react';
+import { ArrowLeft, ChevronDown, Eye, EyeOff } from 'lucide-react';
 import { BackendConfig, DemoAccount } from '../types';
 import { DEMO_ACCOUNTS } from '../lib/backend';
 import {
@@ -19,7 +19,6 @@ interface LoginViewProps {
   loading: boolean;
   error: string;
   onLogin: (userId: string, pin: string) => Promise<void>;
-  onOpenIntegration: () => void;
 }
 
 export function LoginView({
@@ -27,7 +26,6 @@ export function LoginView({
   loading,
   error,
   onLogin,
-  onOpenIntegration,
 }: LoginViewProps) {
   const { isMobile, isDesktop } = useViewport();
   const [userId, setUserId] = useState('');
@@ -371,16 +369,8 @@ export function LoginView({
           </div>
 
           {/* Single clean footer row */}
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#E2E8F0] pt-3.5 text-xs">
+          <div className="mt-4 flex items-center justify-center border-t border-[#E2E8F0] pt-3.5 text-xs">
             <PWAInstallButton variant="link" />
-            <button
-              type="button"
-              onClick={onOpenIntegration}
-              className="inline-flex items-center gap-1.5 whitespace-nowrap text-[#64748B] hover:text-[#1B365D]"
-            >
-              <Server className="h-3.5 w-3.5" aria-hidden="true" />
-              {config.mode === 'live' ? 'חיבור חי' : 'הגדרות שרת'}
-            </button>
           </div>
         </section>
       </div>
