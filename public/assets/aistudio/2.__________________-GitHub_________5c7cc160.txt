@@ -1,0 +1,17 @@
+2. חיבור אפליקציית ה-GitHub לסקריפט (api.js)
+באפליקציית ה-GitHub Pages, כל קריאה ל-Backend תתבצע כך (שימוש ב-text/plain מונע בעיות CORS מול Google Apps Script בדפדפן):
+const SCRIPT_URL = '[suspicious link removed]';
+
+async function callBackend(action, payload = {}) {
+  const response = await fetch(SCRIPT_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ action, ...payload })
+  });
+  const json = await response.json();
+  if (!json.ok) throw new Error(json.error);
+  return json.data;
+}
+
+// דוגמה לכניסת מפקד או חייל:
+// const dashboard = await callBackend('loginAndFetch', { userId: 'CMD-P1', pin: '1234' });

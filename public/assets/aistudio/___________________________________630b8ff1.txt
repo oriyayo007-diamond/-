@@ -1,0 +1,586 @@
+להלן קוד הממשק המלא עבור אפליקציית GitHub Pages (index.html), המותאם ישירות ל-Code.gs שיצרנו, וכן מפרט החיבור הדו-כיווני ל-WhatsApp Webhook.
+1. קוד הממשק המלא לאפליקציית ה-GitHub (index.html)
+הקובץ כולל עיצוב רספונסיבי לנייד (RTL בעברית) ותצוגות נפרדות לפי תפקיד המשתמש המחובר:
+חייל: הגשת בקשה למפגש חופ"ל + צפייה בסטטוס הבקשות וההפניות האישיות שלו.
+מפקד (ישיר / מ"מ / מ"פ): צפייה מסוננת בפקודיו בלבד, אישור בקשות ממתינות (אוטומטי או לפי סלוט), וריכוז הפניות ותורים עם סימון סף 14 יום ואיסור שינוי מועד.
+חופ"ל: ניהול סלוטי זמינות, ריכוז בקשות, עדכון המשך טיפול/הפניות (רופא יחידה/חוץ) עם חישוב אוטומטי של יעדי 14 יום ו-48 שעות, וייצוא Copy-Ready / CSV / TSV להזנה במערכת הצבאית.
+אחראי תורנויות: תצוגה מצומצמת של תאריכים ושעות חסומים לשיבוץ תורנויות.
+יש להחליף את הערך של SCRIPT_URL בכתובת ה-Web App שקיבלת מ-Google Apps Script.
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>מערכת עזר חופ"ל ופיקוד (בלמ"ס)</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --primary: #1b365d;
+      --accent: #2e7d32;
+      --warn: #ed6c02;
+      --danger: #c62828;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --border: #e5e7eb;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.5; }
+    header {
+      background: var(--primary); color: #fff; padding: 14px 20px;
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
+    }
+    header h1 { margin: 0; font-size: 1.15rem; }
+    .badge {
+      background: rgba(255,255,255,0.18); padding: 4px 10px; border-radius: 999px; font-size: 0.85rem;
+    }
+    .container { max-width: 1100px; margin: 20px auto; padding: 0 14px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+      padding: 18px; margin-bottom: 18px; box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+    }
+    .card h2, .card h3 { margin-top: 0; color: var(--primary); }
+    .alert-balamas {
+      background: #fff8e1; border-right: 4px solid var(--warn); padding: 10px 14px;
+      border-radius: 6px; font-size: 0.9rem; margin-bottom: 16px;
+    }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+    label { display: block; font-weight: 600; font-size: 0.9rem; margin-bottom: 4px; }
+    input, select, textarea {
+      width: 100%; padding: 9px 10px; border: 1px solid var(--border); border-radius: 6px;
+      font-size: 0.95rem; background: #fff;
+    }
+    button {
+      background: var(--primary); color: #fff; border: none; border-radius: 6px;
+      padding: 9px 16px; font-size: 0.95rem; cursor: pointer; font-weight: 600;
+    }
+    button:hover { opacity: 0.92; }
+    button.btn-ok { background: var(--accent); }
+    button.btn-warn { background: var(--warn); }
+    button.btn-outline { background: #fff; color: var(--primary); border: 1px solid var(--primary); }
+    button.btn-sm { padding: 5px 10px; font-size: 0.85rem; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; margin-top: 10px; }
+    th, td { border-bottom: 1px solid var(--border); padding: 9px 8px; text-align: right; vertical-align: top; }
+    th { background: #f9fafb; color: var(--primary); font-weight: 700; }
+    .table-wrap { overflow-x: auto; }
+    .pill {
+      display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.8rem; font-weight: 600;
+    }
+    .pill-wait { background: #fef3c7; color: #92400e; }
+    .pill-ok { background: #d1fae5; color: #065f46; }
+    .pill-urgent { background: #fee2e2; color: #991b1b; }
+    .pill-lock { background: #e0e7ff; color: #1e40af; }
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+    .tab-btn { background: #e5e7eb; color: var(--text); }
+    .tab-btn.active { background: var(--primary); color: #fff; }
+    .hidden { display: none !important; }
+    #statusMsg {
+      position: fixed; bottom: 18px; left: 18px; background: #111827; color: #fff;
+      padding: 10px 16px; border-radius: 8px; font-size: 0.9rem; z-index: 999; display: none;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>מערכת תיאום ומעקב חופ"ל (בלמ"ס)</h1>
+  <div id="userBar" class="hidden" style="display:flex; align-items:center; gap:10px;">
+    <span class="badge" id="userBadge"></span>
+    <button class="btn-outline btn-sm" style="background:#fff;" onclick="refreshDashboard()">רענן</button>
+    <button class="btn-warn btn-sm" onclick="logout()">התנתק</button>
+  </div>
+</header>
+
+<div class="container">
+  <div class="alert-balamas">
+    <strong>הנחיית סיווג וסודיות:</strong> מערכת זו היא לתיאום מנהלתי בלבד (רמת טופס 102). אין להזין שמות מלאים, מספרי אישי, אבחנות, תלונות או ממצאים רפואיים.
+  </div>
+
+  <!-- מסך התחברות -->
+  <div id="loginView" class="card" style="max-width:440px; margin: 30px auto;">
+    <h2>כניסה למערכת</h2>
+    <div style="margin-bottom:12px;">
+      <label for="loginId">מזהה אנונימי (חייל / מפקד / חופ"ל)</label>
+      <input id="loginId" type="text" placeholder="לדוגמה: P1-04 או CMD-P1" />
+    </div>
+    <div style="margin-bottom:16px;">
+      <label for="loginPin">קוד גישה אישי (PIN)</label>
+      <input id="loginPin" type="password" placeholder="****" />
+    </div>
+    <button style="width:100%;" onclick="handleLogin()">התחבר</button>
+  </div>
+
+  <!-- אזור העבודה הראשי -->
+  <div id="appView" class="hidden">
+
+    <!-- תפריט תצוגות (מותאם לתפקיד) -->
+    <div class="tabs" id="navTabs"></div>
+
+    <!-- לשונית 1: טופס בקשת חייל + סטטוס אישי -->
+    <section id="sec-soldier" class="hidden">
+      <div class="card">
+        <h3>הגשת בקשה למפגש חופ"ל</h3>
+        <div class="grid">
+          <div>
+            <label for="reqSoldierId">מזהה חייל</label>
+            <input id="reqSoldierId" type="text" />
+          </div>
+          <div>
+            <label for="reqType">סוג בקשה</label>
+            <select id="reqType">
+              <option value="שגרה">שגרה</option>
+              <option value="מעקב">מעקב (ימי ב'/ג' / המשך טיפול)</option>
+              <option value="דחוף">דחוף (התראה מיידית לחופ"ל)</option>
+            </select>
+          </div>
+          <div>
+            <label for="reqConstraints">אילוצי זמינות (לו"ז / משמרות)</label>
+            <input id="reqConstraints" type="text" placeholder="לדוגמה: פנוי אחה״צ / לא בזמן שמירה" />
+          </div>
+        </div>
+        <div style="margin-top:14px;">
+          <button class="btn-ok" onclick="submitSoldierRequest()">שלח בקשה לאישור מפקד</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>הבקשות והתורים שלי</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>מזהה בקשה</th><th>תאריך</th><th>סוג</th><th>אילוצים</th><th>אישור מפקד</th><th>סלוט משובץ</th></tr>
+            </thead>
+            <tbody id="soldierRequestsBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>מעקב והפניות פעילות</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>סטטוס טיפול</th><th>מועד תור קבוע</th><th>דחיפות</th><th>יעד גג 14 יום</th><th>החזרת ממצאים (48 שעות)</th><th>הערה מנהלתית</th></tr>
+            </thead>
+            <tbody id="soldierTrackingBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- לשונית 2: דשבורד מפקד (מסונן היררכית) -->
+    <section id="sec-commander" class="hidden">
+      <div class="card">
+        <h3>בקשות פקודים הממתינות לאישור</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>מזהה בקשה</th><th>מזהה חייל</th><th>סוג</th><th>אילוצים</th><th>תאריך פנייה</th><th>פעולה</th></tr>
+            </thead>
+            <tbody id="cmdPendingBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>ריכוז תורים, הפניות והנחיות מנהלתיות של הפקודים</h3>
+        <p style="font-size:0.85rem; color:var(--muted); margin-top:0;">
+          שים לב: מועד בדיקה קבוע שנקבע על ידי גורם רפואי אינו ניתן לשינוי ללא אישורו. הפניה ללא מועד קבוע מחויבת בביצוע עד 14 יום.
+        </p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>מזהה חייל</th><th>סטטוס טיפול</th><th>מועד תור קבוע</th><th>דחיפות</th><th>יעד 14 יום</th><th>יעד ממצאים 48 שעות</th><th>הערה מנהלתית</th></tr>
+            </thead>
+            <tbody id="cmdTrackingBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- לשונית 3: ממשק חופ"ל -->
+    <section id="sec-medic" class="hidden">
+      <div class="grid">
+        <div class="card">
+          <h3>הוספת סלוט זמינות ליומן חופ"ל</h3>
+          <div style="margin-bottom:8px;"><label>תאריך</label><input id="slotDate" type="date" /></div>
+          <div style="margin-bottom:8px;"><label>שעת התחלה</label><input id="slotStart" type="time" /></div>
+          <div style="margin-bottom:12px;"><label>שעת סיום</label><input id="slotEnd" type="time" /></div>
+          <button class="btn-ok" onclick="addSlot()">הוסף סלוט פנוי</button>
+        </div>
+
+        <div class="card">
+          <h3>עדכון קבלת חייל / הפניה להמשך טיפול</h3>
+          <div class="grid">
+            <div><label>מזהה חייל</label><input id="trkSoldierId" type="text" placeholder="P1-04" /></div>
+            <div>
+              <label>סטטוס המשך טיפול</label>
+              <select id="trkStatus">
+                <option value="סגור">סגור (ללא המשך)</option>
+                <option value="מעקב_חופל">מעקב חופ"ל</option>
+                <option value="רופא_יחידה">רופא יחידה</option>
+                <option value="הפניה_חיצונית">הפניה חיצונית / מומחה</option>
+              </select>
+            </div>
+            <div><label>מועד תור קבוע (אם נקבע)</label><input id="trkAppt" type="datetime-local" /></div>
+            <div>
+              <label>דרגת דחיפות</label>
+              <select id="trkUrgency">
+                <option value="רגילה">רגילה</option>
+                <option value="בינונית">בינונית</option>
+                <option value="דחופה">דחופה</option>
+              </select>
+            </div>
+          </div>
+          <div style="margin-top:8px;">
+            <label>הערה מנהלתית למפקד (רמת טופס 102 בלבד, ללא מידע רפואי)</label>
+            <input id="trkNote" type="text" placeholder="לדוגמה: ימי ב' עד 05/01, או נדרש פינוי" />
+          </div>
+          <div style="margin-top:12px;">
+            <button onclick="saveFollowUp()">שמור ועדכן מעקב</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>כלל הבקשות ויומן הזמינות</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>מזהה בקשה</th><th>מזהה חייל</th><th>ערוץ</th><th>סוג</th><th>סטטוס אישור</th><th>סלוט</th><th>שיבוץ ידני</th></tr>
+            </thead>
+            <tbody id="medicRequestsBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>ייצוא סוף יום להזנה במערכת הצבאית</h3>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+          <button onclick="runExport('COPY')">הפק טקסט Copy-Ready</button>
+          <button class="btn-outline" onclick="runExport('TSV')">הורד TSV (מופרד טאב)</button>
+          <button class="btn-outline" onclick="runExport('CSV')">הורד CSV (מופרד פסיק)</button>
+        </div>
+        <textarea id="exportOutput" rows="6" readonly placeholder="כאן יופיע הפלט להעתקה למערכת הרשמית..."></textarea>
+      </div>
+    </section>
+
+    <!-- לשונית 4: אחראי תורנויות -->
+    <section id="sec-duty" class="hidden">
+      <div class="card">
+        <h3>תאריכים ושעות חסומים לשיבוץ תורנויות</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>מזהה חייל</th><th>מועד תור קבוע (חסום לתורנות)</th><th>סטטוס</th></tr>
+            </thead>
+            <tbody id="dutyBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </div>
+</div>
+
+<div id="statusMsg"></div>
+
+<script>
+  // יש להחליף לכתובת ה-Web App שנפרסה ב-Google Apps Script
+  const SCRIPT_URL = '[suspicious link removed]';
+
+  let state = { userId: '', pin: '', role: '', data: null };
+
+  function notify(msg) {
+    const el = document.getElementById('statusMsg');
+    el.textContent = msg;
+    el.style.display = 'block';
+    setTimeout(() => el.style.display = 'none', 3500);
+  }
+
+  async function callBackend(action, payload = {}) {
+    const res = await fetch(SCRIPT_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action, ...payload })
+    });
+    const json = await res.json();
+    if (!json.ok) throw new Error(json.error || 'שגיאת תקשורת');
+    return json.data;
+  }
+
+  async function handleLogin() {
+    const userId = document.getElementById('loginId').value.trim();
+    const pin = document.getElementById('loginPin').value.trim();
+    if (!userId || !pin) return notify('יש להזין מזהה וקוד גישה');
+
+    try {
+      notify('מתחבר...');
+      const data = await callBackend('loginAndFetch', { userId, pin });
+      state = { userId, pin, role: data.role, data };
+      document.getElementById('loginView').classList.add('hidden');
+      document.getElementById('appView').classList.remove('hidden');
+      document.getElementById('userBar').classList.remove('hidden');
+      document.getElementById('userBadge').textContent = `${userId} (${data.role})`;
+      document.getElementById('reqSoldierId').value = userId;
+      buildNavigation();
+      renderAll();
+      notify('התחברת בהצלחה');
+    } catch (err) {
+      notify('שגיאה: ' + err.message);
+    }
+  }
+
+  async function refreshDashboard() {
+    try {
+      const data = await callBackend('loginAndFetch', { userId: state.userId, pin: state.pin });
+      state.data = data;
+      renderAll();
+      notify('הנתונים עודכנו');
+    } catch (err) {
+      notify('שגיאה ברענון: ' + err.message);
+    }
+  }
+
+  function logout() {
+    state = { userId: '', pin: '', role: '', data: null };
+    document.getElementById('appView').classList.add('hidden');
+    document.getElementById('userBar').classList.add('hidden');
+    document.getElementById('loginView').classList.remove('hidden');
+  }
+
+  function buildNavigation() {
+    const tabs = document.getElementById('navTabs');
+    tabs.innerHTML = '';
+    const role = state.role;
+
+    const available = [];
+    if (role === 'אחראי_תורנויות') {
+      available.push({ id: 'sec-duty', label: 'חסימות תורנויות' });
+    } else {
+      available.push({ id: 'sec-soldier', label: 'טופס חייל ומצב אישי' });
+      if (['מפקד_ישיר', 'ממ', 'מפ', 'חופל'].includes(role)) {
+        available.push({ id: 'sec-commander', label: 'דשבורד מפקד (פקודים)' });
+      }
+      if (role === 'חופל') {
+        available.push({ id: 'sec-medic', label: 'ניהול חופ"ל וייצוא' });
+      }
+    }
+
+    available.forEach((t, idx) => {
+      const btn = document.createElement('button');
+      btn.className = 'tab-btn' + (idx === 0 ? ' active' : '');
+      btn.textContent = t.label;
+      btn.onclick = () => switchTab(t.id, btn);
+      tabs.appendChild(btn);
+    });
+
+    if (available.length) switchTab(available.id, tabs.firstChild);
+  }
+
+  function switchTab(sectionId, btn) {
+    ['sec-soldier', 'sec-commander', 'sec-medic', 'sec-duty'].forEach(id => {
+      document.getElementById(id).classList.add('hidden');
+    });
+    document.getElementById(sectionId).classList.remove('hidden');
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    if (btn) btn.classList.add('active');
+  }
+
+  function fmtDate(val) {
+    if (!val) return '—';
+    const d = new Date(val);
+    if (isNaN(d.getTime())) return val;
+    return d.toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' });
+  }
+
+  function renderAll() {
+    const d = state.data;
+    if (!d) return;
+
+    if (state.role === 'אחראי_תורנויות') {
+      document.getElementById('dutyBody').innerHTML = (d.blockedDuties || []).map(row => `
+        <tr>
+          <td><strong>${row['מזהה_חייל']}</strong></td>
+          <td>${fmtDate(row['מועד_תור_קבוע'])}</td>
+          <td><span class="pill pill-lock">${row['סטטוס_תורנויות']}</span></td>
+        </tr>
+      `).join('') || '<tr><td colspan="3">אין תורים חסומים</td></tr>';
+      return;
+    }
+
+    const reqs = d.requests || [];
+    const trks = d.tracking || [];
+
+    // תצוגת חייל
+    const myReqs = reqs.filter(r => String(r['מזהה_חייל']) === String(state.userId));
+    document.getElementById('soldierRequestsBody').innerHTML = myReqs.map(r => `
+      <tr>
+        <td>${r['מזהה_בקשה']}</td>
+        <td>${fmtDate(r['תאריך_בקשה'])}</td>
+        <td><span class="pill ${r['סוג_בקשה'] === 'דחוף' ? 'pill-urgent' : 'pill-wait'}">${r['סוג_בקשה']}</span></td>
+        <td>${r['אילוצי_זמינות']}</td>
+        <td><span class="pill ${r['סטטוס_אישור_מפקד'] === 'אושר' ? 'pill-ok' : 'pill-wait'}">${r['סטטוס_אישור_מפקד']}</span></td>
+        <td>${r['מזהה_סלוט_משובץ'] || 'ממתין לשיבוץ'}</td>
+      </tr>
+    `).join('') || '<tr><td colspan="6">אין בקשות פתוחות</td></tr>';
+
+    const myTrks = trks.filter(t => String(t['מזהה_חייל']) === String(state.userId));
+    document.getElementById('soldierTrackingBody').innerHTML = myTrks.map(t => `
+      <tr>
+        <td>${t['סטטוס_טיפול']}</td>
+        <td>${fmtDate(t['מועד_תור_קבוע'])}</td>
+        <td>${t['דרגת_דחיפות']}</td>
+        <td>${fmtDate(t['יעד_גג_14_יום'])}</td>
+        <td>${fmtDate(t['יעד_החזרת_ממצאים_48_שעות'])}</td>
+        <td>${t['הערה_מנהלתית'] || '—'}</td>
+      </tr>
+    `).join('') || '<tr><td colspan="6">אין מעקבים פעילים</td></tr>';
+
+    // דשבורד מפקד
+    const pendingCmd = reqs.filter(r => r['סטטוס_אישור_מפקד'] === 'ממתין');
+    document.getElementById('cmdPendingBody').innerHTML = pendingCmd.map(r => `
+      <tr>
+        <td>${r['מזהה_בקשה']}</td>
+        <td><strong>${r['מזהה_חייל']}</strong></td>
+        <td><span class="pill ${r['סוג_בקשה'] === 'דחוף' ? 'pill-urgent' : 'pill-wait'}">${r['סוג_בקשה']}</span></td>
+        <td>${r['אילוצי_זמינות']}</td>
+        <td>${fmtDate(r['תאריך_בקשה'])}</td>
+        <td><button class="btn-ok btn-sm" onclick="approveReq('${r['מזהה_בקשה']}')">אשר ושבץ אוטומטית</button></td>
+      </tr>
+    `).join('') || '<tr><td colspan="6">אין בקשות ממתינות לאישור</td></tr>';
+
+    document.getElementById('cmdTrackingBody').innerHTML = trks.map(t => `
+      <tr>
+        <td><strong>${t['מזהה_חייל']}</strong></td>
+        <td>${t['סטטוס_טיפול']}</td>
+        <td>${t['מועד_תור_קבוע'] ? `<span class="pill pill-lock">${fmtDate(t['מועד_תור_קבוע'])} (אסור לשנות)</span>` : 'טרם נקבע מועד'}</td>
+        <td>${t['דרגת_דחיפות']}</td>
+        <td>${fmtDate(t['יעד_גג_14_יום'])}</td>
+        <td>${fmtDate(t['יעד_החזרת_ממצאים_48_שעות'])}</td>
+        <td>${t['הערה_מנהלתית'] || '—'}</td>
+      </tr>
+    `).join('') || '<tr><td colspan="7">אין מעקבים פעילים בקרב פקודיך</td></tr>';
+
+    // ממשק חופ"ל
+    if (state.role === 'חופל') {
+      document.getElementById('medicRequestsBody').innerHTML = reqs.map(r => `
+        <tr>
+          <td>${r['מזהה_בקשה']}</td>
+          <td><strong>${r['מזהה_חייל']}</strong></td>
+          <td>${r['ערוץ_קלט']}</td>
+          <td>${r['סוג_בקשה']}</td>
+          <td>${r['סטטוס_אישור_מפקד']}</td>
+          <td>${r['מזהה_סלוט_משובץ'] || '—'}</td>
+          <td>${r['סטטוס_אישור_מפקד'] === 'ממתין' ? `<button class="btn-sm" onclick="approveReq('${r['מזהה_בקשה']}')">שבץ</button>` : 'שובץ'}</td>
+        </tr>
+      `).join('');
+    }
+  }
+
+  async function submitSoldierRequest() {
+    const soldierId = document.getElementById('reqSoldierId').value.trim();
+    const requestType = document.getElementById('reqType').value;
+    const constraints = document.getElementById('reqConstraints').value.trim();
+    if (!soldierId) return notify('יש להזין מזהה חייל');
+
+    try {
+      const res = await callBackend('submitRequest', { soldierId, channel: 'WebForm', requestType, constraints });
+      notify(`בקשה ${res.reqId} נקלטה ונשלחה לאישור מפקד`);
+      await refreshDashboard();
+    } catch (err) {
+      notify('שגיאה: ' + err.message);
+    }
+  }
+
+  async function approveReq(reqId) {
+    try {
+      const res = await callBackend('approveRequest', { reqId });
+      notify(`אושר ושובץ לתאריך ${res.slotDate} בשעה ${res.slotTime}`);
+      await refreshDashboard();
+    } catch (err) {
+      notify('שגיאה: ' + err.message);
+    }
+  }
+
+  async function addSlot() {
+    const date = document.getElementById('slotDate').value;
+    const startTime = document.getElementById('slotStart').value;
+    const endTime = document.getElementById('slotEnd').value;
+    if (!date || !startTime || !endTime) return notify('יש למלא תאריך ושעות');
+
+    try {
+      await callBackend('addAvailabilitySlot', { date, startTime, endTime });
+      notify('סלוט זמינות נוסף בהצלחה');
+      await refreshDashboard();
+    } catch (err) {
+      notify('שגיאה: ' + err.message);
+    }
+  }
+
+  async function saveFollowUp() {
+    const soldierId = document.getElementById('trkSoldierId').value.trim();
+    const status = document.getElementById('trkStatus').value;
+    const fixedAppointment = document.getElementById('trkAppt').value;
+    const urgency = document.getElementById('trkUrgency').value;
+    const adminNote = document.getElementById('trkNote').value.trim();
+    if (!soldierId) return notify('יש להזין מזהה חייל');
+
+    try {
+      await callBackend('updateFollowUp', {
+        userId: state.userId, pin: state.pin, soldierId, status, fixedAppointment, urgency, adminNote
+      });
+      notify('רשומת המעקב עודכנה');
+      await refreshDashboard();
+    } catch (err) {
+      notify('שגיאה: ' + err.message);
+    }
+  }
+
+  async function runExport(format) {
+    try {
+      const text = await callBackend('exportMilitary', { userId: state.userId, pin: state.pin, format });
+      document.getElementById('exportOutput').value = text;
+      if (format === 'CSV' || format === 'TSV') {
+        const blob = new Blob(['\uFEFF' + text], { type: 'text/plain;charset=utf-8;' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `hofel_export_${new Date().toISOString().slice(0,10)}.${format.toLowerCase()}`;
+        a.click();
+      }
+      notify('הייצוא הופק בהצלחה');
+    } catch (err) {
+      notify('שגיאה בייצוא: ' + err.message);
+    }
+  }
+</script>
+</body>
+</html>
+2. הגדרת החיבור הדו-כיווני ל-WhatsApp Webhook
+כדי לשמור על הפרדת זהויות מלאה (רמת בלמ"ס), שכבת ה-WhatsApp (למשל באמצעות Make, n8n או סקריפט בוט מקומי המחובר לקובץ המיפוי המוצפן של החופ"ל) מתפקדת כמתווכת בין מספרי הטלפון למזהים האנונימיים:
+א. זרימה נכנסת: מ-WhatsApp ל-Google Apps Script
+פתיחת בקשה על ידי חייל:
+הבוט מזהה את מספר הטלפון השולח מול טבלת המיפוי המוצפנת המקומית וממיר אותו למזהה_חייל (למשל P1-04).
+הבוט שולח בקשת POST אל SCRIPT_URL עם המבנה הבא:
+{
+  "action": "submitRequest",
+  "soldierId": "P1-04",
+  "channel": "WhatsApp",
+  "requestType": "שגרה",
+  "constraints": "פנוי אחה\"צ"
+}
+אישור מפקד בהודעה חוזרת:
+כשהמפקד משיב בהודעה אשר REQ-123456, הבוט שולח POST אל SCRIPT_URL:
+{
+  "action": "approveRequest",
+  "reqId": "REQ-123456"
+}
+ב. זרימה יוצאת: מ-Google Apps Script ל-WhatsApp Webhook
+כאשר מתרחש אירוע בגיליון (בקשת אישור למפקד, שיבוץ תור, חסימת תורנות, התראת 4 שעות או תזכורות 14 יום / 48 שעות), הפונקציה sendWhatsAppNotification שולחת בקשת POST לכתובת ה-WHATSAPP_WEBHOOK_URL שהגדרת ב-Code.gs בפורמט אחיד:
+{
+  "targetId": "CMD-P1",
+  "targetRole": "חופל",
+  "type": "APPROVAL_NEEDED",
+  "message": "בקשת מפגש חופ\"ל (שגרה) מחייל P1-04. אילוצים: פנוי אחה\"צ. לאישור אוטומטי השב: אשר REQ-123456"
+}
+זרימת ה-Webhook מקבלת את ה-targetId או ה-targetRole, ממירה אותו מקומית למספר הטלפון מתוך קובץ המיפוי המוצפן, ושולחת את ה-message (שאינו מכיל שום פרט מזהה או רפואי).

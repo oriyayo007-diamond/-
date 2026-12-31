@@ -1,0 +1,6 @@
+{
+  "name": "מערכת תיאום חופ\"ל ופיקוד (בלמ\"ס)",
+  "description": "מערכת תיאום ומעקב מנהלתית לתיאום מפגשי חופ\"ל, אישורי מפקדים, מעקב הפניות 14 יום / 48 שעות וחסימות תורנויות — מוכנה לפריסה ב-GitHub Pages וחיבור ל-Google Apps Script ו-WhatsApp Webhook.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

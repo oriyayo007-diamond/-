@@ -1,11 +1,22 @@
-<div align="center">
+# מערכת תיאום ומעקב חופ״ל ופיקוד (בלמ״ס)
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+ממשק אינטרנט רספונסיבי (RTL בעברית) המיועד לפריסה ב-**GitHub Pages**, לחיבור ישיר מול **Google Apps Script (`Code.gs`)** ולתמיכה בתצורת **WhatsApp Webhook** דו-כיוונית ברמת סיווג בלמ״ס (טופס 102 בלבד).
 
-  <h1>Built with AI Studio</h2>
+## תצוגות לפי תפקיד
+- **חייל**: הגשת בקשה למפגש חופ״ל (כולל בדיקת פרטיות בלמ״ס אוטומטית), מעקב אחר בקשות אישיות והפניות פעילות.
+- **מפקד ישיר / מ״מ / מ״פ**: צפייה מסוננת היררכית בפקודים בלבד, אישור/דחייה של בקשות עם שיבוץ אוטומטי או בחירת סלוט, וריכוז תורים קבועים ויעד 14 יום.
+- **חופ״ל**: ניהול יומן סלוטי זמינות, עדכון המשך טיפול/הפניות עם חישוב אוטומטי של יעדי **14 יום** ו-**48 שעות החזרת ממצאים**, שיבוץ ידני וייצוא סוף יום (`Copy-Ready` / `TSV` / `CSV` בקידוד UTF-8 עם BOM).
+- **אחראי תורנויות**: תצוגה מצומצמת של תאריכים ושעות חסומים בלבד, ללא פרטי בקשה או הערות.
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+## פריסה ל-GitHub Pages
+הפרויקט כולל `base: './'` ב-`vite.config.ts` ו-workflow מוכן ב-`.github/workflows/deploy.yml`:
+1. העלה את הקוד למאגר ב-GitHub (ענף `main`).
+2. היכנס ל-**Settings → Pages** ובחר מקור פריסה: **GitHub Actions**.
+3. בכל דחיפה ל-`main`, האפליקציה תיבנה ותתפרסם אוטומטית.
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
-
-</div>
+## חיבור ל-Google Apps Script (`SCRIPT_URL`)
+כל קריאת שרת מתבצעת ב-`POST` עם `Content-Type: text/plain;charset=utf-8` (למניעת שגיאות CORS מול Apps Script).
+ניתן להגדיר את הכתובת באחת משלוש דרכים:
+1. מתוך כפתור **״חיבור שרת״** בממשק (נשמר ב-`localStorage`).
+2. באמצעות משתנה סביבה בזמן build: `VITE_SCRIPT_URL`.
+3. באמצעות `window.HOFEL_CONFIG = { scriptUrl: '...' }`.
