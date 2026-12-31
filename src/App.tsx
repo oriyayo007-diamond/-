@@ -43,6 +43,7 @@ import { IntegrationModal } from './components/IntegrationModal';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { OfflineBanner } from './components/OfflineBanner';
 import { useViewport } from './hooks/useViewport';
+import { logSecurityEvent } from './lib/security';
 
 type SectionId = 'soldier' | 'commander' | 'medic' | 'duty' | 'admin';
 
@@ -296,6 +297,12 @@ export default function App() {
   function handleSaveConfig(next: BackendConfig) {
     saveBackendConfig(next);
     setConfig(next);
+    logSecurityEvent(
+      'SCRIPT_URL_CHANGED',
+      session?.userId || 'unknown',
+      next.mode === 'live' ? 'עודכן חיבור שרת חי (Apps Script)' : 'מעבר למצב מקומי',
+      'warning'
+    );
     if (session) {
       setSession(null);
     }
@@ -307,6 +314,7 @@ export default function App() {
   }
 
   function handleResetLocal() {
+    logSecurityEvent('LOCAL_RESET', session?.userId || 'unknown', 'איפוס מאגר הנתונים המקומי', 'warning');
     resetLocalStore();
     refreshWebhookLog();
     if (session && config.mode === 'local') {
@@ -392,6 +400,12 @@ export default function App() {
     try {
       if (config.mode === 'local') {
         restoreLocalFromSnapshot(snapshot.data);
+        logSecurityEvent(
+          'BACKUP_RESTORED',
+          session.userId,
+          `שוחזרו נתונים מנקודת גיבוי מתאריך ${snapshot.createdAt.slice(0, 10)}`,
+          'warning'
+        );
         await refreshDashboard(session);
         notify('המערכת שוחזרה מנקודת הגיבוי בהצלחה');
       } else {
@@ -410,11 +424,14 @@ export default function App() {
     requestType: RequestType;
     constraints: string;
   }) {
+    if (!session) return;
     setSubmittingReq(true);
     try {
       const res = await callBackend<{ reqId: string }>(
         'submitRequest',
         {
+          userId: session.userId,
+          pin: session.pin,
           soldierId: payload.soldierId,
           channel: 'WebForm',
           requestType: payload.requestType,
@@ -432,11 +449,17 @@ export default function App() {
   }
 
   async function handleApproveRequest(reqId: string, slotId?: string) {
+    if (!session) return;
     setBusyReqId(reqId);
     try {
       const res = await callBackend<{ slotDate: string; slotTime: string }>(
         'approveRequest',
-        { reqId, ...(slotId ? { slotId } : {}) },
+        {
+          userId: session.userId,
+          pin: session.pin,
+          reqId,
+          ...(slotId ? { slotId } : {}),
+        },
         config
       );
       notify(`אושר ושובץ לתאריך ${res.slotDate} בשעה ${res.slotTime}`);
@@ -449,9 +472,14 @@ export default function App() {
   }
 
   async function handleRejectRequest(reqId: string) {
+    if (!session) return;
     setBusyReqId(reqId);
     try {
-      await callBackend('rejectRequest', { reqId }, config);
+      await callBackend(
+        'rejectRequest',
+        { userId: session.userId, pin: session.pin, reqId },
+        config
+      );
       notify(`בקשה ${reqId} נדחתה`);
       await refreshDashboard();
     } catch (err) {
@@ -462,8 +490,13 @@ export default function App() {
   }
 
   async function handleAddSlot(payload: { date: string; startTime: string; endTime: string }) {
+    if (!session) return;
     try {
-      await callBackend('addAvailabilitySlot', payload, config);
+      await callBackend(
+        'addAvailabilitySlot',
+        { userId: session.userId, pin: session.pin, ...payload },
+        config
+      );
       notify('סלוט זמינות נוסף בהצלחה');
       await refreshDashboard();
     } catch (err) {
@@ -472,8 +505,13 @@ export default function App() {
   }
 
   async function handleDeleteSlot(slotId: string) {
+    if (!session) return;
     try {
-      await callBackend('deleteSlot', { slotId }, config);
+      await callBackend(
+        'deleteSlot',
+        { userId: session.userId, pin: session.pin, slotId },
+        config
+      );
       notify(`סלוט ${slotId} הוסר`);
       await refreshDashboard();
     } catch (err) {

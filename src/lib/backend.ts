@@ -22,6 +22,30 @@ import {
   isWithinCommanderScope,
   parseUnitId,
 } from './unitUtils';
+import {
+  checkLoginLockout,
+  clearLoginFailures,
+  isAllowedScriptUrl,
+  isSafeIdentifier,
+  isValidDateYMD,
+  isValidRole,
+  isValidTimeHM,
+  logSecurityEvent,
+  recordFailedLogin,
+  sanitizeCsvCell,
+  sanitizePlainText,
+} from './security';
+
+const MAX_WEBHOOK_LOG = 100;
+const ALLOWED_REQUEST_TYPES: RequestType[] = ['שגרה', 'מעקב', 'דחוף'];
+const ALLOWED_CHANNELS: InputChannel[] = ['WebForm', 'WhatsApp', 'ידני'];
+const ALLOWED_TREATMENT_STATUSES: TreatmentStatus[] = [
+  'סגור',
+  'מעקב_חופל',
+  'רופא_יחידה',
+  'הפניה_חיצונית',
+];
+const ALLOWED_URGENCIES: UrgencyLevel[] = ['רגילה', 'בינונית', 'דחופה'];
 
 const CONFIG_KEY = 'hofel_backend_config_v1';
 const STORE_KEY = 'hofel_local_store_v3';
@@ -574,9 +598,48 @@ function resolveAccount(store: LocalStore, userId: string, pin: string): Managed
 function assertAdmin(store: LocalStore, userId: string, pin: string): ManagedUser {
   const account = findManagedUser(store, userId);
   if (!account || !account.active || account.pin !== pin.trim() || account.role !== 'אדמין') {
+    logSecurityEvent('ACCESS_DENIED', userId || 'unknown', 'ניסיון גישה לפעולת אדמין ללא הרשאה', 'critical');
     throw new Error('אין הרשאת אדמין (נדרש חשבון Chief Hopelet).');
   }
   return account;
+}
+
+function assertAuthenticated(
+  store: LocalStore,
+  userId: string,
+  pin: string,
+  allowedRoles?: UserRole[]
+): ManagedUser {
+  const account = resolveAccount(store, userId, pin);
+  if (!account) {
+    logSecurityEvent('ACCESS_DENIED', userId || 'unknown', 'פעולה נדחתה עקב אימות חסר או שגוי', 'warning');
+    throw new Error('נדרש אימות משתמש תקף לביצוע פעולה זו.');
+  }
+  if (allowedRoles && !allowedRoles.includes(account.role)) {
+    logSecurityEvent(
+      'ACCESS_DENIED',
+      account.userId,
+      `פעולה נדחתה עקב הרשאה חסרה (${account.role})`,
+      'warning'
+    );
+    throw new Error('אין לך הרשאה מתאימה לביצוע פעולה זו.');
+  }
+  return account;
+}
+
+function trimWebhookLog(store: LocalStore): void {
+  if (store.webhookLog.length > MAX_WEBHOOK_LOG) {
+    store.webhookLog = store.webhookLog.slice(0, MAX_WEBHOOK_LOG);
+  }
+}
+
+function nextSlotId(slots: AvailabilitySlot[]): string {
+  const maxNum = slots.reduce((max, s) => {
+    const match = /^SLT-(\d+)$/i.exec(s.id);
+    const val = match ? Number(match[1]) : 0;
+    return val > max ? val : max;
+  }, 0);
+  return `SLT-${String(maxNum + 1).padStart(2, '0')}`;
 }
 
 function localDispatch<T>(action: string, payload: Record<string, unknown>): T {
@@ -584,14 +647,38 @@ function localDispatch<T>(action: string, payload: Record<string, unknown>): T {
 
   switch (action) {
     case 'loginAndFetch': {
-      const userId = String(payload.userId || '').trim();
+      const userId = sanitizePlainText(payload.userId, 64);
       const pin = String(payload.pin || '').trim();
+      if (!isSafeIdentifier(userId)) {
+        logSecurityEvent('INVALID_INPUT_BLOCKED', 'login', 'מזהה כניסה לא חוקי נחסם', 'warning');
+        throw new Error('מזהה המשתמש אינו תקין.');
+      }
+
+      const lock = checkLoginLockout(userId);
+      if (lock.locked) {
+        logSecurityEvent('LOGIN_LOCKED', userId, `ניסיון כניסה בזמן נעילה (${lock.secondsLeft} שנ׳)`, 'warning');
+        throw new Error(`החשבון ננעל זמנית עקב ריבוי ניסיונות כושלים. נסה שוב בעוד ${lock.secondsLeft} שניות.`);
+      }
+
       const account = resolveAccount(store, userId, pin);
       if (!account) {
+        const res = recordFailedLogin(userId);
+        logSecurityEvent(
+          res.locked ? 'LOGIN_LOCKED' : 'LOGIN_FAILED',
+          userId,
+          res.locked
+            ? `ננעלה גישה ל-60 שניות לאחר ${res.attempts} כשלים`
+            : `ניסיון התחברות כושל (${res.attempts}/5)`,
+          res.locked ? 'critical' : 'warning'
+        );
         throw new Error(
-          'מזהה או קוד PIN שגויים. (אדמין: Chief Hopelet · חופ"לים: MEDIC-01..10 · יחידות: G#P#M#)'
+          res.locked
+            ? 'יותר מדי ניסיונות כושלים. הגישה ננעלה ל-60 שניות.'
+            : 'מזהה או קוד PIN שגויים. (אדמין: Chief Hopelet · חופ"לים: MEDIC-01..10 · יחידות: G#P#M#)'
         );
       }
+
+      clearLoginFailures(userId);
 
       if (account.role === 'אחראי_תורנויות') {
         const result: DashboardData = {
@@ -633,30 +720,35 @@ function localDispatch<T>(action: string, payload: Record<string, unknown>): T {
     }
 
     case 'setUserPin': {
-      assertAdmin(store, String(payload.adminId || payload.userId || ''), String(payload.adminPin || payload.pin || ''));
-      const targetUserId = String(payload.targetUserId || '').trim();
+      const admin = assertAdmin(store, String(payload.adminId || payload.userId || ''), String(payload.adminPin || payload.pin || ''));
+      const targetUserId = sanitizePlainText(payload.targetUserId, 64);
       const newPin = String(payload.newPin || '').trim();
-      if (newPin.length < 4) {
-        throw new Error('קוד PIN / סיסמה חייבים להכיל לפחות 4 תווים.');
+      if (!isSafeIdentifier(targetUserId)) {
+        throw new Error('מזהה המשתמש אינו תקין.');
+      }
+      if (newPin.length < 4 || newPin.length > 24) {
+        throw new Error('קוד PIN / סיסמה חייבים להכיל בין 4 ל-24 תווים.');
       }
       const user = findManagedUser(store, targetUserId);
       if (!user) throw new Error('החשבון לא נמצא במאגר.');
       user.pin = newPin;
       user.updatedAt = new Date().toISOString();
       writeLocalStore(store);
+      logSecurityEvent('PIN_CHANGED', admin.userId, `עודכנה סיסמה לחשבון ${user.userId}`, 'info');
       return user as T;
     }
 
     case 'upsertUser': {
-      assertAdmin(store, String(payload.adminId || ''), String(payload.adminPin || ''));
-      const targetUserId = String(payload.targetUserId || '').trim();
-      const role = (payload.role as UserRole) || 'חייל';
-      const unitCode = String(payload.unitCode || 'ALL').trim().toUpperCase() || 'ALL';
-      const label = String(payload.label || targetUserId).trim();
+      const admin = assertAdmin(store, String(payload.adminId || ''), String(payload.adminPin || ''));
+      const targetUserId = sanitizePlainText(payload.targetUserId, 64);
+      const role = payload.role;
+      const unitCode = sanitizePlainText(payload.unitCode || 'ALL', 24).toUpperCase() || 'ALL';
+      const label = sanitizePlainText(payload.label || targetUserId, 80);
       const active = payload.active !== undefined ? Boolean(payload.active) : true;
       const pin = String(payload.newPin || '').trim();
 
-      if (!targetUserId) throw new Error('יש להזין מזהה משתמש.');
+      if (!isSafeIdentifier(targetUserId)) throw new Error('מזהה המשתמש אינו תקין.');
+      if (!isValidRole(role)) throw new Error('תפקיד המשתמש אינו תקין.');
 
       const existing = findManagedUser(store, targetUserId);
       if (existing) {
@@ -671,16 +763,17 @@ function localDispatch<T>(action: string, payload: Record<string, unknown>): T {
         existing.label = label;
         existing.active = active;
         if (pin) {
-          if (pin.length < 4) throw new Error('קוד PIN חייב להכיל לפחות 4 תווים.');
+          if (pin.length < 4 || pin.length > 24) throw new Error('קוד PIN חייב להכיל בין 4 ל-24 תווים.');
           existing.pin = pin;
         }
         existing.updatedAt = new Date().toISOString();
         writeLocalStore(store);
+        logSecurityEvent('USER_MODIFIED', admin.userId, `עודכן חשבון ${existing.userId} (${role})`, 'info');
         return existing as T;
       }
 
-      if (pin.length < 4) {
-        throw new Error('ליצירת חשבון חדש יש להזין קוד PIN באורך 4 תווים לפחות.');
+      if (pin.length < 4 || pin.length > 24) {
+        throw new Error('ליצירת חשבון חדש יש להזין קוד PIN באורך 4–24 תווים.');
       }
       const created: ManagedUser = {
         userId: targetUserId,
@@ -693,28 +786,46 @@ function localDispatch<T>(action: string, payload: Record<string, unknown>): T {
       };
       store.users.push(created);
       writeLocalStore(store);
+      logSecurityEvent('USER_MODIFIED', admin.userId, `נוצר חשבון חדש ${created.userId} (${role})`, 'info');
       return created as T;
     }
 
     case 'deleteUser': {
-      assertAdmin(store, String(payload.adminId || ''), String(payload.adminPin || ''));
-      const targetUserId = String(payload.targetUserId || '').trim();
+      const admin = assertAdmin(store, String(payload.adminId || ''), String(payload.adminPin || ''));
+      const targetUserId = sanitizePlainText(payload.targetUserId, 64);
       const key = normalizeUserKey(targetUserId);
       const idx = store.users.findIndex((u) => normalizeUserKey(u.userId) === key);
       if (idx === -1) throw new Error('החשבון לא נמצא.');
       if (store.users[idx].isProtected) {
+        logSecurityEvent('ACCESS_DENIED', admin.userId, 'נחסם ניסיון מחיקת חשבון מוגן', 'critical');
         throw new Error('לא ניתן למחוק את חשבון האדמין הראשי (Chief Hopelet).');
       }
+      const deletedId = store.users[idx].userId;
       store.users.splice(idx, 1);
       writeLocalStore(store);
+      logSecurityEvent('USER_DELETED', admin.userId, `נמחק חשבון ${deletedId}`, 'warning');
       return { deleted: targetUserId } as T;
     }
 
     case 'submitRequest': {
-      const soldierId = String(payload.soldierId || '').trim().toUpperCase();
-      const channel = (payload.channel as InputChannel) || 'WebForm';
-      const requestType = (payload.requestType as RequestType) || 'שגרה';
-      const constraints = String(payload.constraints || '').trim() || 'ללא אילוצים';
+      const caller = assertAuthenticated(store, String(payload.userId || ''), String(payload.pin || ''));
+      const soldierId = sanitizePlainText(payload.soldierId, 40).toUpperCase();
+      if (!soldierId) throw new Error('חסר מזהה חייל.');
+      if (
+        caller.role === 'חייל' &&
+        normalizeUserKey(caller.userId) !== normalizeUserKey(soldierId)
+      ) {
+        logSecurityEvent('ACCESS_DENIED', caller.userId, `נחסמה פתיחת בקשה עבור חייל אחר (${soldierId})`, 'warning');
+        throw new Error('חייל רשאי להגיש בקשה עבור המזהה האישי שלו בלבד.');
+      }
+
+      const channel: InputChannel = ALLOWED_CHANNELS.includes(payload.channel as InputChannel)
+        ? (payload.channel as InputChannel)
+        : 'WebForm';
+      const requestType: RequestType = ALLOWED_REQUEST_TYPES.includes(payload.requestType as RequestType)
+        ? (payload.requestType as RequestType)
+        : 'שגרה';
+      const constraints = sanitizePlainText(payload.constraints, 280) || 'ללא אילוצים';
 
       const num = Math.floor(104220 + Math.random() * 89000);
       const reqId = `REQ-${num}`;
@@ -739,16 +850,31 @@ function localDispatch<T>(action: string, payload: Record<string, unknown>): T {
         type: requestType === 'דחוף' ? 'URGENT_ALERT' : 'APPROVAL_NEEDED',
         message: `בקשת מפגש חופ"ל (${requestType}) מחייל ${soldierId}. אילוצים: ${constraints}. לאישור אוטומטי השב: אשר ${reqId}`,
       });
+      trimWebhookLog(store);
 
       writeLocalStore(store);
       return { reqId } as T;
     }
 
     case 'approveRequest': {
-      const reqId = String(payload.reqId || '').trim();
-      const requestedSlotId = payload.slotId ? String(payload.slotId) : '';
+      const caller = assertAuthenticated(store, String(payload.userId || ''), String(payload.pin || ''), [
+        'מפקד_ישיר',
+        'ממ',
+        'מפ',
+        'חופל',
+        'אדמין',
+      ]);
+      const reqId = sanitizePlainText(payload.reqId, 40);
+      const requestedSlotId = payload.slotId ? sanitizePlainText(payload.slotId, 40) : '';
       const req = store.requests.find((r) => r.מזהה_בקשה === reqId);
       if (!req) throw new Error('הבקשה לא נמצאה');
+      if (req.סטטוס_אישור_מפקד !== 'ממתין') {
+        throw new Error('לא ניתן לאשר בקשה שכבר טופלה.');
+      }
+      if (!isWithinCommanderScope(caller.userId, req.מזהה_חייל, caller.role, caller.unitCode)) {
+        logSecurityEvent('ACCESS_DENIED', caller.userId, `נחסם אישור בקשה מחוץ לגזרה (${reqId})`, 'warning');
+        throw new Error('אין הרשאה לאשר בקשה מחוץ למסגרת שלך.');
+      }
 
       const slot = requestedSlotId
         ? store.slots.find((s) => s.id === requestedSlotId && s.status === 'פנוי')
@@ -775,6 +901,7 @@ function localDispatch<T>(action: string, payload: Record<string, unknown>): T {
         type: 'ASSIGNED',
         message: `בקשה ${req.מזהה_בקשה} (${req.מזהה_חייל}) אושרה ושובצה לתאריך ${slot.date} בשעה ${slot.startTime}–${slot.endTime}. החלון נחסם לתורנויות.`,
       });
+      trimWebhookLog(store);
 
       writeLocalStore(store);
       return {
@@ -785,27 +912,44 @@ function localDispatch<T>(action: string, payload: Record<string, unknown>): T {
     }
 
     case 'rejectRequest': {
-      const reqId = String(payload.reqId || '').trim();
+      const caller = assertAuthenticated(store, String(payload.userId || ''), String(payload.pin || ''), [
+        'מפקד_ישיר',
+        'ממ',
+        'מפ',
+        'חופל',
+        'אדמין',
+      ]);
+      const reqId = sanitizePlainText(payload.reqId, 40);
       const req = store.requests.find((r) => r.מזהה_בקשה === reqId);
       if (!req) throw new Error('הבקשה לא נמצאה');
+      if (req.סטטוס_אישור_מפקד !== 'ממתין') {
+        throw new Error('לא ניתן לדחות בקשה שכבר טופלה.');
+      }
+      if (!isWithinCommanderScope(caller.userId, req.מזהה_חייל, caller.role, caller.unitCode)) {
+        logSecurityEvent('ACCESS_DENIED', caller.userId, `נחסמה דחיית בקשה מחוץ לגזרה (${reqId})`, 'warning');
+        throw new Error('אין הרשאה לדחות בקשה מחוץ למסגרת שלך.');
+      }
       req.סטטוס_אישור_מפקד = 'נדחה';
       writeLocalStore(store);
       return { ok: true } as T;
     }
 
     case 'addAvailabilitySlot': {
+      assertAuthenticated(store, String(payload.userId || ''), String(payload.pin || ''), [
+        'חופל',
+        'אדמין',
+      ]);
       const date = String(payload.date || '').trim();
       const startTime = String(payload.startTime || '').trim();
       const endTime = String(payload.endTime || '').trim();
-      if (!date || !startTime || !endTime) {
-        throw new Error('יש למלא תאריך, שעת התחלה ושעת סיום');
+      if (!isValidDateYMD(date) || !isValidTimeHM(startTime) || !isValidTimeHM(endTime)) {
+        throw new Error('יש למלא תאריך ושעות תקינים.');
       }
       if (endTime <= startTime) {
         throw new Error('שעת הסיום חייבת להיות מאוחרת משעת ההתחלה');
       }
-      const nextNum = store.slots.length + 1;
       const newSlot: AvailabilitySlot = {
-        id: `SLT-${String(nextNum).padStart(2, '0')}`,
+        id: nextSlotId(store.slots),
         date,
         startTime,
         endTime,
@@ -818,7 +962,11 @@ function localDispatch<T>(action: string, payload: Record<string, unknown>): T {
     }
 
     case 'deleteSlot': {
-      const slotId = String(payload.slotId || '').trim();
+      assertAuthenticated(store, String(payload.userId || ''), String(payload.pin || ''), [
+        'חופל',
+        'אדמין',
+      ]);
+      const slotId = sanitizePlainText(payload.slotId, 40);
       const idx = store.slots.findIndex((s) => s.id === slotId && s.status === 'פנוי');
       if (idx === -1) throw new Error('ניתן למחוק רק סלוטים פנויים');
       store.slots.splice(idx, 1);
@@ -827,14 +975,33 @@ function localDispatch<T>(action: string, payload: Record<string, unknown>): T {
     }
 
     case 'updateFollowUp': {
-      const soldierId = String(payload.soldierId || '').trim().toUpperCase();
-      const status = (payload.status as TreatmentStatus) || 'סגור';
-      const fixedAppointment = String(payload.fixedAppointment || '').trim();
-      const urgency = (payload.urgency as UrgencyLevel) || 'רגילה';
-      const adminNote = String(payload.adminNote || '').trim();
+      assertAuthenticated(store, String(payload.userId || ''), String(payload.pin || ''), [
+        'חופל',
+        'אדמין',
+      ]);
+      const soldierId = sanitizePlainText(payload.soldierId, 40).toUpperCase();
+      if (!soldierId) throw new Error('חסר מזהה חייל.');
+      const status: TreatmentStatus = ALLOWED_TREATMENT_STATUSES.includes(
+        payload.status as TreatmentStatus
+      )
+        ? (payload.status as TreatmentStatus)
+        : 'סגור';
+      const fixedAppointment = sanitizePlainText(payload.fixedAppointment, 40);
+      const urgency: UrgencyLevel = ALLOWED_URGENCIES.includes(payload.urgency as UrgencyLevel)
+        ? (payload.urgency as UrgencyLevel)
+        : 'רגילה';
+      const adminNote = sanitizePlainText(payload.adminNote, 280);
 
-      const { deadline14Days, deadline48Hours } = computeDeadlines(status, fixedAppointment);
-      const isoAppt = fixedAppointment ? new Date(fixedAppointment).toISOString() : '';
+      let isoAppt = '';
+      if (fixedAppointment) {
+        const parsedDate = new Date(fixedAppointment);
+        if (Number.isNaN(parsedDate.getTime())) {
+          throw new Error('מועד התור הקבוע אינו תקין.');
+        }
+        isoAppt = parsedDate.toISOString();
+      }
+
+      const { deadline14Days, deadline48Hours } = computeDeadlines(status, isoAppt);
 
       const existing = store.tracking.find((t) => t.מזהה_חייל === soldierId);
       const nextRecord: TrackingRecord = {
@@ -863,6 +1030,7 @@ function localDispatch<T>(action: string, payload: Record<string, unknown>): T {
           type: 'DUTY_BLOCKED',
           message: `חסימת תורנות: לחייל ${soldierId} נקבע מועד רפואי נעול בתאריך ${formatHebrewDateTime(isoAppt)}. אין לשנות מועד ללא אישור רפואי.`,
         });
+        trimWebhookLog(store);
       } else if (deadline14Days) {
         store.webhookLog.unshift({
           id: `WH-${Date.now().toString().slice(-4)}`,
@@ -872,6 +1040,7 @@ function localDispatch<T>(action: string, payload: Record<string, unknown>): T {
           type: 'REMINDER_14D',
           message: `נפתחה הפניה לחייל ${soldierId} ללא מועד קבוע. יעד גג לביצוע (14 יום): ${formatHebrewDateTime(deadline14Days)}.`,
         });
+        trimWebhookLog(store);
       }
 
       writeLocalStore(store);
@@ -879,17 +1048,14 @@ function localDispatch<T>(action: string, payload: Record<string, unknown>): T {
     }
 
     case 'exportMilitary': {
+      const caller = assertAuthenticated(store, String(payload.userId || ''), String(payload.pin || ''), [
+        'חופל',
+        'אדמין',
+      ]);
       const format = ((payload.format as ExportFormat) || 'COPY').toUpperCase() as ExportFormat;
-      const viewerId = String(payload.userId || '').trim();
-      const managed = findManagedUser(store, viewerId);
-      const viewerRole = managed?.role || 'חופל';
-      const viewerScope = managed?.unitCode;
-
-      const visibleTracking = viewerId
-        ? store.tracking.filter((t) =>
-            isWithinCommanderScope(viewerId, t.מזהה_חייל, viewerRole, viewerScope)
-          )
-        : store.tracking;
+      const visibleTracking = store.tracking.filter((t) =>
+        isWithinCommanderScope(caller.userId, t.מזהה_חייל, caller.role, caller.unitCode)
+      );
 
       const headers = [
         'מזהה_חייל',
@@ -915,22 +1081,28 @@ function localDispatch<T>(action: string, payload: Record<string, unknown>): T {
           t.דרגת_דחיפות,
           t.יעד_גג_14_יום ? formatHebrewDateTime(t.יעד_גג_14_יום) : '',
           t.יעד_החזרת_ממצאים_48_שעות ? formatHebrewDateTime(t.יעד_החזרת_ממצאים_48_שעות) : '',
-          (t.הערה_מנהלתית || '').replace(/[\t\n\r,]/g, ' '),
+          sanitizePlainText(t.הערה_מנהלתית, 280),
         ];
       });
 
       if (format === 'CSV') {
-        const csvLines = [headers.join(','), ...rows.map((r) => r.map((c) => `"${c}"`).join(','))];
+        const csvLines = [
+          headers.join(','),
+          ...rows.map((r) => r.map((c) => `"${sanitizeCsvCell(c)}"`).join(',')),
+        ];
         return csvLines.join('\n') as T;
       }
       if (format === 'TSV') {
-        const tsvLines = [headers.join('\t'), ...rows.map((r) => r.join('\t'))];
+        const tsvLines = [
+          headers.join('\t'),
+          ...rows.map((r) => r.map((c) => sanitizeCsvCell(c)).join('\t')),
+        ];
         return tsvLines.join('\n') as T;
       }
 
       const summaryLines = [
         `דוח סוף יום חופ"ל (בלמ"ס — טופס 102) | ${new Date().toLocaleDateString('he-IL')}`,
-        `מסגרת: ${viewerScope === 'ALL' || !viewerScope ? 'כלל היחידה' : viewerScope}`,
+        `מסגרת: ${caller.unitCode === 'ALL' || !caller.unitCode ? 'כלל היחידה' : caller.unitCode}`,
         `סה"כ רשומות מעקב פעילות: ${visibleTracking.filter((t) => t.סטטוס_טיפול !== 'סגור').length}`,
         '----------------------------------------',
         ...rows.map(
@@ -956,6 +1128,10 @@ export async function callBackend<T = unknown>(
   if (config.mode === 'local' || !config.scriptUrl.trim()) {
     await new Promise((r) => setTimeout(r, 120));
     return localDispatch<T>(action, payload);
+  }
+
+  if (!isAllowedScriptUrl(config.scriptUrl)) {
+    throw new Error('כתובת השרת (SCRIPT_URL) אינה מאושרת. נדרשת כתובת Google Apps Script תקנית.');
   }
 
   const response = await fetch(config.scriptUrl.trim(), {
@@ -992,13 +1168,20 @@ export function restoreLocalFromSnapshot(data: {
 
   const mergedUsers =
     Array.isArray(data.users) && data.users.length > 0
-      ? data.users.map((incoming) => {
-          if (incoming.pin === '[REDACTED]') {
-            const existing = findManagedUser(current, incoming.userId);
-            return existing ? { ...incoming, pin: existing.pin } : { ...incoming, pin: '1111' };
-          }
-          return incoming;
-        })
+      ? data.users
+          .filter((incoming) => incoming && isSafeIdentifier(String(incoming.userId || '')) && isValidRole(incoming.role))
+          .map((incoming) => {
+            if (incoming.pin === '[REDACTED]') {
+              const existing = findManagedUser(current, incoming.userId);
+              return existing ? { ...incoming, pin: existing.pin } : { ...incoming, active: false, pin: '' };
+            }
+            return {
+              ...incoming,
+              userId: sanitizePlainText(incoming.userId, 64),
+              label: sanitizePlainText(incoming.label || incoming.userId, 80),
+              unitCode: sanitizePlainText(incoming.unitCode || 'ALL', 24).toUpperCase(),
+            };
+          })
       : current.users;
 
   // Ensure Chief Hopelet always remains intact and protected
@@ -1010,9 +1193,11 @@ export function restoreLocalFromSnapshot(data: {
 
   writeLocalStore({
     users: mergedUsers,
-    requests: Array.isArray(data.requests) ? data.requests : current.requests,
-    tracking: Array.isArray(data.tracking) ? data.tracking : current.tracking,
-    slots: Array.isArray(data.slots) ? data.slots : current.slots,
-    webhookLog: Array.isArray(data.webhookLog) ? data.webhookLog : current.webhookLog,
+    requests: Array.isArray(data.requests) ? data.requests.slice(0, 5000) : current.requests,
+    tracking: Array.isArray(data.tracking) ? data.tracking.slice(0, 5000) : current.tracking,
+    slots: Array.isArray(data.slots) ? data.slots.slice(0, 2000) : current.slots,
+    webhookLog: Array.isArray(data.webhookLog)
+      ? data.webhookLog.slice(0, MAX_WEBHOOK_LOG)
+      : current.webhookLog,
   });
 }

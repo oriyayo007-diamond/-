@@ -11,6 +11,7 @@ import {
 } from '../types';
 import { downloadTextFile, formatHebrewDateTime } from './dateUtils';
 import { parseUnitId } from './unitUtils';
+import { isAllowedScriptUrl, isSafeEmail, sanitizeCsvCell } from './security';
 
 const BACKUP_SETTINGS_KEY = 'hofel_backup_settings_v1';
 const BACKUP_HISTORY_KEY = 'hofel_backup_history_v1';
@@ -188,7 +189,10 @@ export function snapshotToCsv(snapshot: BackupSnapshot): string {
     ]);
   });
 
-  return [headers.join(','), ...rows.map((r) => r.map((c) => `"${c}"`).join(','))].join('\n');
+  return [
+    headers.join(','),
+    ...rows.map((r) => r.map((c) => `"${sanitizeCsvCell(c)}"`).join(',')),
+  ].join('\n');
 }
 
 export function downloadBackupDuplicates(snapshot: BackupSnapshot): void {
@@ -245,8 +249,14 @@ export async function runAndPersistBackup(params: {
   let emailError: string | undefined;
 
   if (settings.adminEmail.trim()) {
-    if (backendConfig.mode === 'live' && backendConfig.scriptUrl.trim()) {
+    if (!isSafeEmail(settings.adminEmail)) {
+      emailStatus = 'error';
+      emailError = 'כתובת הדוא״ל אינה תקינה.';
+    } else if (backendConfig.mode === 'live' && backendConfig.scriptUrl.trim()) {
       try {
+        if (!isAllowedScriptUrl(backendConfig.scriptUrl)) {
+          throw new Error('כתובת השרת אינה מאושרת (נדרשת כתובת Google Apps Script).');
+        }
         const res = await fetch(backendConfig.scriptUrl.trim(), {
           method: 'POST',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -306,6 +316,5 @@ export async function runAndPersistBackup(params: {
 }
 
 export function isValidEmail(email: string): boolean {
-  if (!email.trim()) return false;
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+  return isSafeEmail(email);
 }

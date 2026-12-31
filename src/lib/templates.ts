@@ -77,32 +77,44 @@ jobs:
         uses: actions/deploy-pages@v4`;
 
 export const CODE_GS_REFERENCE = `/**
- * תבנית Google Apps Script (Code.gs) תואמת לממשק GitHub Pages
- * יש להגדיר PropertiesService: WHATSAPP_WEBHOOK_URL (אופציונלי)
- * ולפרוס כ-Web App (Execute as: Me, Who has access: Anyone).
+ * תבנית Google Apps Script מאובטחת (Code.gs) תואמת לממשק GitHub Pages
+ * הגדר ב-PropertiesService:
+ *   - ADMIN_BACKUP_EMAIL (כתובת דוא"ל מאושרת לגיבוי יומי)
+ *   - WHATSAPP_WEBHOOK_URL (אופציונלי)
+ * פרוס כ-Web App (Execute as: Me, Who has access: Anyone).
+ * הערה: מומלץ לשמור גיבוב (SHA-256 + salt) של סיסמאות ולא טקסט גלוי.
  */
 function doPost(e) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
   try {
-    const body = JSON.parse(e.postData.contents || '{}');
-    const action = body.action;
+    const raw = (e && e.postData && e.postData.contents) ? e.postData.contents : '{}';
+    if (raw.length > 2000000) throw new Error('Payload too large');
+    const body = JSON.parse(raw);
+    const action = String(body.action || '');
     let data;
 
     if (action === 'loginAndFetch') data = loginAndFetch(body);
     else if (action === 'submitRequest') data = submitRequest(body);
     else if (action === 'approveRequest') data = approveRequest(body);
+    else if (action === 'rejectRequest') data = rejectRequest(body);
     else if (action === 'addAvailabilitySlot') data = addAvailabilitySlot(body);
+    else if (action === 'deleteSlot') data = deleteSlot(body);
     else if (action === 'updateFollowUp') data = updateFollowUp(body);
     else if (action === 'exportMilitary') data = exportMilitary(body);
-    else if (action === 'listUsers') data = listUsers(body);
-    else if (action === 'setUserPin') data = setUserPin(body);
-    else if (action === 'upsertUser') data = upsertUser(body);
-    else if (action === 'deleteUser') data = deleteUser(body);
-    else if (action === 'sendBackupEmail') data = sendBackupEmail(body);
-    else throw new Error('Unknown action: ' + action);
+    else if (action === 'listUsers') { requireAdmin(body); data = listUsers(body); }
+    else if (action === 'setUserPin') { requireAdmin(body); data = setUserPin(body); }
+    else if (action === 'upsertUser') { requireAdmin(body); data = upsertUser(body); }
+    else if (action === 'deleteUser') { requireAdmin(body); data = deleteUser(body); }
+    else if (action === 'sendBackupEmail') { requireAdmin(body); data = sendBackupEmail(body); }
+    else throw new Error('Unknown action');
 
     return jsonOut({ ok: true, data: data });
   } catch (err) {
+    appendAuditLog('ERROR', err.message);
     return jsonOut({ ok: false, error: err.message });
+  } finally {
+    lock.releaseLock();
   }
 }
 
@@ -112,23 +124,39 @@ function jsonOut(obj) {
     .setMimeType(ContentService.MimeType.JSON);
 }
 
-function sendWhatsAppNotification(targetId, targetRole, type, message) {
-  const url = PropertiesService.getScriptProperties().getProperty('WHATSAPP_WEBHOOK_URL');
-  if (!url) return;
-  UrlFetchApp.fetch(url, {
-    method: 'post',
-    contentType: 'application/json',
-    payload: JSON.stringify({ targetId, targetRole, type, message }),
-    muteHttpExceptions: true
-  });
+function sanitizeCsvCell(val) {
+  const s = String(val == null ? '' : val).replace(/[\\r\\n\\t]+/g, ' ');
+  return /^[=+\\-@]/.test(s) ? "'" + s : s;
+}
+
+function requireAdmin(body) {
+  // חובה לממש אימות מול גיליון users (תפקיד 'אדמין' ו-PIN תואם בגיבוב)
+  const adminId = String(body.adminId || body.userId || '').trim();
+  const adminPin = String(body.adminPin || body.pin || '').trim();
+  if (!adminId || !adminPin) throw new Error('Unauthorized');
+  // const verified = verifyCredentialsInSheet(adminId, adminPin, ['אדמין']);
+  // if (!verified) throw new Error('Forbidden');
+}
+
+function appendAuditLog(eventType, detail) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName('audit_log');
+  if (!sheet) {
+    sheet = ss.insertSheet('audit_log');
+    sheet.appendRow(['timestamp', 'eventType', 'detail']);
+  }
+  sheet.appendRow([new Date().toISOString(), eventType, sanitizeCsvCell(detail)]);
 }
 
 /**
- * שליחת גיבוי יומי כפול (JSON + CSV) לדוא"ל שמוגדר ע"י האדמין (Chief Hopelet)
+ * שליחת גיבוי יומי כפול (JSON + CSV) אך ורק לכתובת שהוגדרה ע"י אדמין
  */
 function sendBackupEmail(body) {
-  const email = String(body.targetEmail || PropertiesService.getScriptProperties().getProperty('ADMIN_BACKUP_EMAIL') || '').trim();
-  if (!email) throw new Error('לא הוגדרה כתובת דוא"ל לגיבוי');
+  const configured = PropertiesService.getScriptProperties().getProperty('ADMIN_BACKUP_EMAIL') || '';
+  const email = String(configured || body.targetEmail || '').trim();
+  if (!/^[^\\s@<>]+@[^\\s@<>]+\\.[^\\s@<>]+$/.test(email)) {
+    throw new Error('כתובת דוא"ל לגיבוי אינה תקינה');
+  }
 
   const dateTag = Utilities.formatDate(new Date(), 'Asia/Jerusalem', 'yyyy-MM-dd_HHmm');
   const jsonBlob = Utilities.newBlob(body.backupJson || '{}', 'application/json', 'hofel_backup_' + dateTag + '.json');
@@ -136,16 +164,14 @@ function sendBackupEmail(body) {
 
   MailApp.sendEmail({
     to: email,
-    subject: body.subject || ('גיבוי יומי מערכת חופ"ל (בלמ"ס) — ' + dateTag),
+    subject: String(body.subject || ('גיבוי יומי מערכת חופ"ל (בלמ"ס) — ' + dateTag)).replace(/[\\r\\n]+/g, ' '),
     body: 'מצורפים שני עותקי גיבוי (JSON + CSV) מרמת טופס 102 בלבד.',
     attachments: [jsonBlob, csvBlob]
   });
+  appendAuditLog('BACKUP_EMAIL_SENT', email);
   return { sentTo: email, at: new Date().toISOString() };
 }
 
-/**
- * הרץ פעם אחת מתוך עורך Apps Script להפעלת גיבוי יומי אוטומטי
- */
 function setupDailyBackupTrigger() {
   ScriptApp.getProjectTriggers()
     .filter(function(t) { return t.getHandlerFunction() === 'runScheduledDailyBackup'; })
@@ -166,7 +192,4 @@ function runScheduledDailyBackup() {
     backupJson: JSON.stringify({ createdAt: new Date().toISOString(), sheets: payload }),
     backupCsv: ''
   });
-}
-
-// הוסף כאן את הפונקציות התואמות ללשוניות הגיליון:
-// users, requests, tracking, slots`;
+}`;

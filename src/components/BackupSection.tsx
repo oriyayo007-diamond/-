@@ -20,6 +20,7 @@ import {
   isValidEmail,
 } from '../lib/backup';
 import { formatHebrewDateTime } from '../lib/dateUtils';
+import { logSecurityEvent, verifyBackupSnapshot } from '../lib/security';
 
 interface BackupSectionProps {
   settings: BackupSettings;
@@ -63,13 +64,20 @@ export function BackupSection({
     setUploadError('');
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      setUploadError('קובץ הגיבוי גדול מדי (מגבלה: 5MB).');
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
     try {
       const text = await file.text();
-      const parsed = JSON.parse(text) as BackupSnapshot;
-      if (!parsed?.data || !Array.isArray(parsed.data.requests)) {
-        throw new Error('מבנה קובץ הגיבוי אינו תקין.');
+      const parsed = JSON.parse(text) as unknown;
+      const check = await verifyBackupSnapshot(parsed);
+      if (!check.valid) {
+        logSecurityEvent('BACKUP_TAMPER_BLOCKED', 'Chief Hopelet', check.reason, 'critical');
+        throw new Error(check.reason);
       }
-      await onRestoreSnapshot(parsed);
+      await onRestoreSnapshot(check.snapshot);
     } catch (err) {
       setUploadError(err instanceof Error ? err.message : 'שגיאה בקריאת קובץ הגיבוי');
     } finally {

@@ -20,7 +20,9 @@ import {
 } from '../types';
 import { roleLabel } from '../lib/dateUtils';
 import { BATTALIONS, COMPANIES, PLATOONS, buildUnitCode } from '../lib/unitUtils';
+import { generateSecurePin } from '../lib/security';
 import { BackupSection } from './BackupSection';
+import { SecurityLogSection } from './SecurityLogSection';
 
 interface AdminViewProps {
   users: ManagedUser[];
@@ -45,10 +47,10 @@ interface AdminViewProps {
 }
 
 type RoleFilter = 'all' | 'medics' | 'admin' | 'commanders' | 'duty' | 'soldiers';
-type AdminSubTab = 'users' | 'backup';
+type AdminSubTab = 'users' | 'backup' | 'security';
 
 function generateRandomPin(): string {
-  return String(Math.floor(1000 + Math.random() * 9000));
+  return generateSecurePin(6);
 }
 
 export function AdminView({
@@ -226,9 +228,22 @@ export function AdminView({
         >
           גיבוי יומי ושחזור ({backupHistory.length})
         </button>
+        <button
+          type="button"
+          onClick={() => setSubTab('security')}
+          className={`whitespace-nowrap rounded-md px-4 py-1.5 text-xs font-semibold transition-colors ${
+            subTab === 'security'
+              ? 'bg-white text-[#0F172A] shadow-xs'
+              : 'text-[#475569] hover:text-[#0F172A]'
+          }`}
+        >
+          יומן אבטחה
+        </button>
       </div>
 
-      {subTab === 'backup' ? (
+      {subTab === 'security' ? (
+        <SecurityLogSection />
+      ) : subTab === 'backup' ? (
         <BackupSection
           settings={backupSettings}
           history={backupHistory}

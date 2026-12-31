@@ -10,6 +10,7 @@ import {
   WEBHOOK_OUTBOUND_SAMPLE,
 } from '../lib/templates';
 import { formatHebrewDateTime } from '../lib/dateUtils';
+import { isAllowedScriptUrl } from '../lib/security';
 
 interface IntegrationModalProps {
   config: BackendConfig;
@@ -71,8 +72,10 @@ export function IntegrationModal({
 
   function handleSave() {
     setError('');
-    if (mode === 'live' && !scriptUrl.trim().startsWith('https://')) {
-      setError('יש להזין כתובת Web App תקינה המתחילה ב-https://');
+    if (mode === 'live' && !isAllowedScriptUrl(scriptUrl)) {
+      setError(
+        'יש להזין כתובת Google Apps Script מאושרת בלבד (https://script.google.com/macros/s/.../exec).'
+      );
       return;
     }
     onSaveConfig({ mode, scriptUrl: scriptUrl.trim() });
