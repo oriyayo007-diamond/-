@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Check, Copy, RotateCcw, X } from 'lucide-react';
+import { FormEvent, useState } from 'react';
+import { Check, Copy, Eye, EyeOff, Lock, RotateCcw, X } from 'lucide-react';
 import { BackendConfig, WebhookEvent } from '../types';
 import {
   API_JS_SNIPPET,
@@ -10,13 +10,15 @@ import {
   WEBHOOK_OUTBOUND_SAMPLE,
 } from '../lib/templates';
 import { formatHebrewDateTime } from '../lib/dateUtils';
-import { isAllowedScriptUrl } from '../lib/security';
+import { isAllowedScriptUrl, logSecurityEvent } from '../lib/security';
 import { DEFAULT_APPS_SCRIPT_DEPLOYMENT } from '../lib/backend';
 import { InfoTrigger } from './HelpContext';
 
 interface IntegrationModalProps {
   config: BackendConfig;
   webhookLog: WebhookEvent[];
+  requiredPin: string;
+  adminId?: string;
   onSaveConfig: (next: BackendConfig) => void;
   onResetLocal: () => void;
   onClose: () => void;
@@ -60,19 +62,57 @@ function CopyBlock({ title, code }: { title: string; code: string }) {
   );
 }
 
+function constantTimeEqual(a: string, b: string): boolean {
+  const len = Math.max(a.length, b.length);
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < len; i += 1) {
+    diff |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
+  }
+  return diff === 0;
+}
+
 export function IntegrationModal({
   config,
   webhookLog,
+  requiredPin,
+  adminId = 'admin',
   onSaveConfig,
   onResetLocal,
   onClose,
 }: IntegrationModalProps) {
+  const [unlocked, setUnlocked] = useState(false);
+  const [unlockInput, setUnlockInput] = useState('');
+  const [showPin, setShowPin] = useState(false);
+  const [unlockError, setUnlockError] = useState('');
+  const [failedAttempts, setFailedAttempts] = useState(0);
+
   const [tab, setTab] = useState<ModalTab>('connection');
   const [mode, setMode] = useState<'local' | 'live'>(config.mode);
   const [scriptUrl, setScriptUrl] = useState(
     config.scriptUrl || DEFAULT_APPS_SCRIPT_DEPLOYMENT.scriptUrl
   );
   const [error, setError] = useState('');
+
+  function handleUnlock(e: FormEvent) {
+    e.preventDefault();
+    setUnlockError('');
+    const candidate = unlockInput.trim();
+    if (!candidate || !constantTimeEqual(candidate, requiredPin.trim())) {
+      const nextFails = failedAttempts + 1;
+      setFailedAttempts(nextFails);
+      setUnlockInput('');
+      logSecurityEvent(
+        'ACCESS_DENIED',
+        adminId,
+        'ניסיון כושל לפתיחת נעילת חיבור שרת ו-Webhook',
+        nextFails >= 3 ? 'critical' : 'warning'
+      );
+      setUnlockError('סיסמת הכניסה שגויה.');
+      return;
+    }
+    setUnlockInput('');
+    setUnlocked(true);
+  }
 
   function handleSave() {
     setError('');
@@ -84,6 +124,107 @@ export function IntegrationModal({
     }
     onSaveConfig({ mode, scriptUrl: scriptUrl.trim() });
     onClose();
+  }
+
+  if (!unlocked) {
+    return (
+      <div
+        className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/45 p-4 backdrop-blur-[2px]"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="integration-lock-title"
+      >
+        <form
+          onSubmit={handleUnlock}
+          className="w-full max-w-sm overflow-hidden rounded-xl border border-[#E2E8F0] bg-white shadow-xl"
+        >
+          <div className="flex items-center justify-between border-b border-[#E2E8F0] px-5 py-4">
+            <div className="flex items-center gap-2">
+              <Lock className="h-4 w-4 text-[#1B365D]" aria-hidden="true" />
+              <h2
+                id="integration-lock-title"
+                className="text-base font-semibold text-[#0F172A]"
+              >
+                חיבור שרת ו-Webhook
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="סגור חלון"
+              className="rounded-lg p-1.5 text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A]"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+
+          <div className="space-y-4 p-5">
+            <p className="text-xs leading-relaxed text-[#475569]">
+              אזור זה נעול. נא להזין את סיסמת הכניסה כדי לצפות או לשנות את הגדרות השרת.
+            </p>
+
+            <div>
+              <label
+                htmlFor="serverUnlockPin"
+                className="mb-1.5 block text-xs font-medium text-[#0F172A]"
+              >
+                סיסמת כניסה
+              </label>
+              <div className="relative">
+                <input
+                  id="serverUnlockPin"
+                  type={showPin ? 'text' : 'password'}
+                  value={unlockInput}
+                  onChange={(e) => setUnlockInput(e.target.value)}
+                  autoComplete="off"
+                  autoFocus
+                  required
+                  className="w-full rounded-lg border border-[#CBD5E1] bg-white py-2.5 pr-3.5 pl-10 font-mono text-sm text-[#0F172A] focus:border-[#1B365D]"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPin((v) => !v)}
+                  aria-label={showPin ? 'הסתר סיסמה' : 'הצג סיסמה'}
+                  className="absolute left-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-[#64748B] hover:text-[#0F172A]"
+                >
+                  {showPin ? (
+                    <EyeOff className="h-4 w-4" aria-hidden="true" />
+                  ) : (
+                    <Eye className="h-4 w-4" aria-hidden="true" />
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {unlockError && (
+              <p
+                role="alert"
+                className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-[#B91C1C]"
+              >
+                {unlockError}
+              </p>
+            )}
+          </div>
+
+          <div className="flex items-center justify-end gap-2 border-t border-[#E2E8F0] px-5 py-3.5">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg border border-[#CBD5E1] bg-white px-4 py-2 text-xs font-medium text-[#334155] hover:bg-[#F8FAFC]"
+            >
+              ביטול
+            </button>
+            <button
+              type="submit"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#1B365D] px-4 py-2 text-xs font-semibold text-white hover:bg-[#142A4A]"
+            >
+              <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+              פתח נעילה
+            </button>
+          </div>
+        </form>
+      </div>
+    );
   }
 
   return (

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { HelpCircle, LogOut, Menu, RefreshCw, Server, X } from 'lucide-react';
+import { HelpCircle, Lock, LogOut, Menu, RefreshCw, Server, X } from 'lucide-react';
 import {
   AuthSession,
   BackendConfig,
@@ -681,11 +681,15 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setShowIntegration(true)}
-                    aria-label="חיבור שרת ו-Webhook"
-                    title="חיבור שרת ו-Webhook"
-                    className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-[#334155] transition-colors hover:border-[#1B365D] hover:text-[#1B365D]"
+                    aria-label="חיבור שרת ו-Webhook (נעול בסיסמה)"
+                    title="חיבור שרת ו-Webhook (נעול בסיסמה)"
+                    className="relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-[#334155] transition-colors hover:border-[#1B365D] hover:text-[#1B365D]"
                   >
                     <Server className="h-4 w-4" aria-hidden="true" />
+                    <Lock
+                      className="absolute -bottom-0.5 -left-0.5 h-3 w-3 rounded-full bg-white p-[1px] text-[#1B365D]"
+                      aria-hidden="true"
+                    />
                   </button>
                 )}
                 <HelpTriggerButton variant="icon" isAdmin={isAdmin} />
@@ -769,6 +773,7 @@ export default function App() {
                       }}
                       className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-[#F5F6F8] px-3 text-xs font-medium text-[#334155]"
                     >
+                      <Lock className="h-3.5 w-3.5 text-[#1B365D]" aria-hidden="true" />
                       <Server className="h-3.5 w-3.5" aria-hidden="true" />
                       חיבור שרת ו-Webhook
                     </button>
@@ -846,6 +851,7 @@ export default function App() {
 
             {activeTab === 'commander' && (
               <CommanderView
+                userId={session.userId}
                 requests={session.data.requests || []}
                 tracking={session.data.tracking || []}
                 slots={session.data.slots}
@@ -857,6 +863,7 @@ export default function App() {
 
             {activeTab === 'medic' && (
               <MedicView
+                userId={session.userId}
                 requests={session.data.requests || []}
                 tracking={session.data.tracking || []}
                 slots={session.data.slots || []}
@@ -899,11 +906,13 @@ export default function App() {
         )}
       </main>
 
-      {/* Integration & Deployment Modal — ADMIN only */}
-      {showIntegration && isAdmin && (
+      {/* Integration & Deployment Modal — ADMIN only, locked with login password */}
+      {showIntegration && isAdmin && session && (
         <IntegrationModal
           config={config}
           webhookLog={webhookLog}
+          requiredPin={session.pin}
+          adminId={session.userId}
           onSaveConfig={handleSaveConfig}
           onResetLocal={handleResetLocal}
           onClose={() => setShowIntegration(false)}

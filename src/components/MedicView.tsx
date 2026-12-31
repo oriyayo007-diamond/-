@@ -27,8 +27,10 @@ import { formatUnitLabel, matchesUnitFilter, parseUnitId } from '../lib/unitUtil
 import { getApprovalLabelColor } from '../lib/backend';
 import { UnitFilterBar, UnitFilterValue } from './UnitFilterBar';
 import { InfoTrigger } from './HelpContext';
+import { ScheduleCalendarView } from './ScheduleCalendarView';
 
 interface MedicViewProps {
+  userId?: string;
   requests: RequestRecord[];
   tracking: TrackingRecord[];
   slots: AvailabilitySlot[];
@@ -48,6 +50,7 @@ interface MedicViewProps {
 }
 
 export function MedicView({
+  userId,
   requests,
   tracking,
   slots,
@@ -97,6 +100,17 @@ export function MedicView({
   const filteredTracking = useMemo(
     () => tracking.filter((t) => matchesUnitFilter(t.מזהה_חייל, unitFilter)),
     [tracking, unitFilter]
+  );
+
+  const filteredSlots = useMemo(
+    () =>
+      slots.filter(
+        (s) =>
+          s.status === 'פנוי' ||
+          !s.assignedSoldierId ||
+          matchesUnitFilter(s.assignedSoldierId, unitFilter)
+      ),
+    [slots, unitFilter]
   );
 
   const previewDeadlines = useMemo(
@@ -440,6 +454,19 @@ export function MedicView({
         </span>
         <UnitFilterBar value={unitFilter} onChange={setUnitFilter} />
       </div>
+
+      {/* Weekly / Daily Schedule Calendar */}
+      <ScheduleCalendarView
+        slots={filteredSlots}
+        tracking={filteredTracking}
+        requests={requests}
+        infoTopicId="medic-slots"
+        unitFilter={unitFilter}
+        currentUserId={userId}
+        isLocalMode={isLocalMode}
+        onEditTracking={loadTrackingIntoForm}
+        onDeleteSlot={onDeleteSlot}
+      />
 
       {/* All Requests */}
       <section className="rounded-xl border border-[#E2E8F0] bg-white p-5 sm:p-6">

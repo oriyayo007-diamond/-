@@ -1,4 +1,4 @@
-import { useState, useMemo, FormEvent } from 'react';
+import { useState, FormEvent } from 'react';
 import { ArrowLeft, ChevronDown, Eye, EyeOff } from 'lucide-react';
 import { BackendConfig, DemoAccount } from '../types';
 import { DEMO_ACCOUNTS } from '../lib/backend';
@@ -7,8 +7,6 @@ import {
   COMPANIES,
   PLATOONS,
   buildUnitCode,
-  formatUnitLabel,
-  getRoleSuffixLabel,
   parseUnitId,
 } from '../lib/unitUtils';
 import { useViewport } from '../hooks/useViewport';
@@ -39,9 +37,6 @@ export function LoginView({
   const [showBuilder, setShowBuilder] = useState(false);
   const [showDemos, setShowDemos] = useState(false);
   const [bannerError, setBannerError] = useState(false);
-
-  const parsedId = useMemo(() => parseUnitId(userId), [userId]);
-  const parsedLabel = useMemo(() => formatUnitLabel(userId), [userId]);
 
   function applyUnitBuilder(g: string, p: string, m: string, suffix: string) {
     setSelG(g);
@@ -252,32 +247,12 @@ export function LoginView({
                 <input
                   id="loginId"
                   type="text"
-                  autoComplete="username"
+                  autoComplete="off"
                   value={userId}
                   onChange={(e) => setUserId(e.target.value)}
-                  placeholder="G1P1M1-04 · MEDIC-01 · oriyayo007"
-                  className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3.5 py-2.5 font-mono text-sm text-[#0F172A] placeholder:font-sans placeholder:text-[#94A3B8] focus:border-[#1B365D]"
+                  className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3.5 py-2.5 font-mono text-sm text-[#0F172A] focus:border-[#1B365D]"
                   required
                 />
-                {userId.trim() && (
-                  <p
-                    className={`mt-1 text-xs ${
-                      parsedId.isValid ||
-                      /^oriyayo007$/i.test(userId.trim()) ||
-                      /^medic-(0?[1-9]|10)$/i.test(userId.trim())
-                        ? 'text-[#15803D]'
-                        : 'text-[#64748B]'
-                    }`}
-                  >
-                    {/^oriyayo007$/i.test(userId.trim())
-                      ? 'אדמין ראשי'
-                      : /^medic-(0?[1-9]|10)$/i.test(userId.trim())
-                      ? 'חשבון חופ״ל'
-                      : parsedId.isValid
-                      ? `${parsedLabel}${parsedId.suffix ? ` · ${getRoleSuffixLabel(parsedId.suffix)}` : ''}`
-                      : 'תבנית: G[1-3]P[1-5]M[1-5] / MEDIC-01..10'}
-                  </p>
-                )}
               </div>
 
               <div>

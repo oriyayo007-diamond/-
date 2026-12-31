@@ -9,8 +9,10 @@ import {
 import { formatUnitLabel, matchesUnitFilter } from '../lib/unitUtils';
 import { UnitFilterBar, UnitFilterValue } from './UnitFilterBar';
 import { InfoTrigger } from './HelpContext';
+import { ScheduleCalendarView } from './ScheduleCalendarView';
 
 interface CommanderViewProps {
+  userId?: string;
   requests: RequestRecord[];
   tracking: TrackingRecord[];
   slots?: AvailabilitySlot[];
@@ -21,6 +23,7 @@ interface CommanderViewProps {
 }
 
 export function CommanderView({
+  userId,
   requests,
   tracking,
   slots = [],
@@ -69,6 +72,17 @@ export function CommanderView({
           : true
       );
   }, [tracking, search, unitFilter]);
+
+  const filteredSlots = useMemo(
+    () =>
+      slots.filter(
+        (s) =>
+          s.status === 'פנוי' ||
+          !s.assignedSoldierId ||
+          matchesUnitFilter(s.assignedSoldierId, unitFilter)
+      ),
+    [slots, unitFilter]
+  );
 
   const kpis = useMemo(() => {
     const pendingCount = requests.filter((r) => r.סטטוס_אישור_מפקד === 'ממתין').length;
@@ -160,6 +174,16 @@ export function CommanderView({
 
         <UnitFilterBar value={unitFilter} onChange={setUnitFilter} />
       </div>
+
+      {/* Weekly / Daily Schedule Calendar */}
+      <ScheduleCalendarView
+        slots={filteredSlots}
+        tracking={filteredTracking}
+        requests={requests}
+        infoTopicId="commander-approve"
+        unitFilter={unitFilter}
+        currentUserId={userId}
+      />
 
       {/* Pending Approvals */}
       <section className="rounded-xl border border-[#E2E8F0] bg-white p-5 sm:p-6">
