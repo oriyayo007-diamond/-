@@ -8,6 +8,7 @@ import {
 } from '../lib/dateUtils';
 import { formatUnitLabel, matchesUnitFilter } from '../lib/unitUtils';
 import { UnitFilterBar, UnitFilterValue } from './UnitFilterBar';
+import { InfoTrigger } from './HelpContext';
 
 interface CommanderViewProps {
   requests: RequestRecord[];
@@ -163,11 +164,14 @@ export function CommanderView({
       {/* Pending Approvals */}
       <section className="rounded-xl border border-[#E2E8F0] bg-white p-5 sm:p-6">
         <div className="mb-3 flex items-baseline justify-between gap-4">
-          <h2 className="text-base font-semibold text-[#0F172A]">
-            בקשות פקודים הממתינות לאישור
-          </h2>
+          <div className="flex items-center gap-2">
+            <h2 className="text-base font-semibold text-[#0F172A]">
+              בקשות פקודים הממתינות לאישור
+            </h2>
+            <InfoTrigger topicId="commander-approve" label="הסבר על אישור בקשות ושיבוץ סלוטים" />
+          </div>
           <span className="text-xs text-[#64748B] tabular-nums">
-            {freeSlots.length > 0 ? `${freeSlots.length} סלוטים פנויים לשיבוץ` : 'אישור אוטומטי לפי יומן חופ"ל'}
+            {freeSlots.length > 0 ? `${freeSlots.length} סלוטים פנויים` : 'ללא סלוטים פנויים'}
           </span>
         </div>
 
@@ -283,12 +287,12 @@ export function CommanderView({
       {/* Subordinates Tracking */}
       <section className="rounded-xl border border-[#E2E8F0] bg-white p-5 sm:p-6">
         <div className="mb-3">
-          <h3 className="text-base font-semibold text-[#0F172A]">
-            ריכוז תורים, הפניות והנחיות מנהלתיות של הפקודים
-          </h3>
-          <p className="mt-1 text-xs leading-relaxed text-[#64748B]">
-            מועד בדיקה קבוע שנקבע על ידי גורם רפואי אינו ניתן לשינוי ללא אישורו. הפניה ללא מועד קבוע מחויבת בביצוע עד 14 יום.
-          </p>
+          <div className="flex items-center gap-2">
+            <h3 className="text-base font-semibold text-[#0F172A]">
+              ריכוז תורים, הפניות והנחיות מנהלתיות של הפקודים
+            </h3>
+            <InfoTrigger topicId="commander-approve" label="הסבר על מעקב מועדים נעולים" />
+          </div>
         </div>
 
         <div className="overflow-x-auto">
@@ -334,7 +338,6 @@ export function CommanderView({
                           <span className="inline-flex items-center gap-1.5 font-semibold text-[#1B365D]">
                             <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                             <span>{formatHebrewDateTime(t.מועד_תור_קבוע)}</span>
-                            <span className="text-[#64748B] font-normal">· אסור לשנות</span>
                           </span>
                         ) : (
                           <span className="text-[#64748B]">טרם נקבע מועד</span>

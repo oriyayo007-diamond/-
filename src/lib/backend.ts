@@ -50,6 +50,15 @@ const ALLOWED_URGENCIES: UrgencyLevel[] = ['רגילה', 'בינונית', 'דח
 const CONFIG_KEY = 'hofel_backend_config_v1';
 const STORE_KEY = 'hofel_local_store_v3';
 
+export const DEFAULT_APPS_SCRIPT_DEPLOYMENT = {
+  version: 'Version 2',
+  deployedAt: 'Dec 31, 2026, 8:15 PM',
+  deploymentId:
+    'AKfycbyGwblWgDG0IYEfJ2IOVrusS9MOhexKuALE6DI1eLEDciS5ulnvWqiGWsrf5Wc7HrCH1g',
+  scriptUrl:
+    'https://script.google.com/macros/s/AKfycbyGwblWgDG0IYEfJ2IOVrusS9MOhexKuALE6DI1eLEDciS5ulnvWqiGWsrf5Wc7HrCH1g/exec',
+} as const;
+
 declare global {
   interface Window {
     HOFEL_CONFIG?: {
@@ -59,14 +68,6 @@ declare global {
 }
 
 export const DEMO_ACCOUNTS: DemoAccount[] = [
-  {
-    userId: 'Chief Hopelet',
-    pin: '9999',
-    role: 'אדמין',
-    unitCode: 'ALL',
-    label: 'Chief Hopelet · אדמין',
-    scopeNote: 'הרשאות ADMIN מלאות — כלל הגדודים, חופ"לים וניהול סיסמאות',
-  },
   {
     userId: 'MEDIC-01',
     pin: '5501',
@@ -149,8 +150,8 @@ function createInitialUsers(): ManagedUser[] {
 
   return [
     {
-      userId: 'Chief Hopelet',
-      pin: '9999',
+      userId: 'oriyayo007',
+      pin: '140868',
       role: 'אדמין',
       unitCode: 'ALL',
       label: 'בעלת החשבון (Admin מלא)',
@@ -416,6 +417,24 @@ function readLocalStore(): LocalStore {
     if (!parsed.users || !Array.isArray(parsed.users) || parsed.users.length === 0) {
       parsed.users = createInitialUsers();
       localStorage.setItem(STORE_KEY, JSON.stringify(parsed));
+    } else {
+      // Migrate legacy protected admin identifier to oriyayo007 without losing local data
+      const legacyIdx = parsed.users.findIndex(
+        (u) => u.isProtected && normalizeUserKey(u.userId) === 'chiefhopelet'
+      );
+      if (legacyIdx >= 0) {
+        parsed.users[legacyIdx] = {
+          ...parsed.users[legacyIdx],
+          userId: 'oriyayo007',
+          pin: '140868',
+          role: 'אדמין',
+          unitCode: 'ALL',
+          active: true,
+          isProtected: true,
+          updatedAt: new Date().toISOString(),
+        };
+        localStorage.setItem(STORE_KEY, JSON.stringify(parsed));
+      }
     }
     return parsed;
   } catch {
@@ -436,32 +455,35 @@ export function getWebhookLog(): WebhookEvent[] {
 }
 
 export function loadBackendConfig(): BackendConfig {
+  const defaultUrl =
+    (typeof window !== 'undefined' && window.HOFEL_CONFIG?.scriptUrl) ||
+    import.meta.env.VITE_SCRIPT_URL ||
+    DEFAULT_APPS_SCRIPT_DEPLOYMENT.scriptUrl;
+  const safeDefaultUrl = isAllowedScriptUrl(defaultUrl)
+    ? defaultUrl.trim()
+    : DEFAULT_APPS_SCRIPT_DEPLOYMENT.scriptUrl;
+
   try {
     const saved = localStorage.getItem(CONFIG_KEY);
     if (saved) {
       const parsed = JSON.parse(saved) as BackendConfig;
-      if (parsed.mode === 'live' && parsed.scriptUrl) {
-        return parsed;
+      const resolvedUrl =
+        parsed.scriptUrl && isAllowedScriptUrl(parsed.scriptUrl)
+          ? parsed.scriptUrl.trim()
+          : safeDefaultUrl;
+      if (parsed.mode === 'live') {
+        return { mode: 'live', scriptUrl: resolvedUrl };
       }
       return {
         mode: parsed.mode || 'local',
-        scriptUrl: parsed.scriptUrl || '',
+        scriptUrl: resolvedUrl,
       };
     }
   } catch {
     // ignore storage errors
   }
 
-  const injectedUrl =
-    (typeof window !== 'undefined' && window.HOFEL_CONFIG?.scriptUrl) ||
-    import.meta.env.VITE_SCRIPT_URL ||
-    '';
-
-  if (injectedUrl && injectedUrl.startsWith('http')) {
-    return { mode: 'live', scriptUrl: injectedUrl };
-  }
-
-  return { mode: 'local', scriptUrl: '' };
+  return { mode: 'live', scriptUrl: safeDefaultUrl };
 }
 
 export function saveBackendConfig(config: BackendConfig): void {
@@ -519,7 +541,7 @@ function resolveAccount(store: LocalStore, userId: string, pin: string): Managed
 
   if (managed) {
     if (!managed.active) {
-      throw new Error('חשבון זה הושבת על ידי האדמין (Chief Hopelet).');
+      throw new Error('חשבון זה הושבת על ידי האדמין.');
     }
     if (managed.pin !== cleanPin) {
       return null;
@@ -599,7 +621,7 @@ function assertAdmin(store: LocalStore, userId: string, pin: string): ManagedUse
   const account = findManagedUser(store, userId);
   if (!account || !account.active || account.pin !== pin.trim() || account.role !== 'אדמין') {
     logSecurityEvent('ACCESS_DENIED', userId || 'unknown', 'ניסיון גישה לפעולת אדמין ללא הרשאה', 'critical');
-    throw new Error('אין הרשאת אדמין (נדרש חשבון Chief Hopelet).');
+    throw new Error('אין הרשאת אדמין (נדרש חשבון oriyayo007).');
   }
   return account;
 }
@@ -674,7 +696,7 @@ function localDispatch<T>(action: string, payload: Record<string, unknown>): T {
         throw new Error(
           res.locked
             ? 'יותר מדי ניסיונות כושלים. הגישה ננעלה ל-60 שניות.'
-            : 'מזהה או קוד PIN שגויים. (אדמין: Chief Hopelet · חופ"לים: MEDIC-01..10 · יחידות: G#P#M#)'
+            : 'מזהה או קוד PIN שגויים.'
         );
       }
 
@@ -753,10 +775,10 @@ function localDispatch<T>(action: string, payload: Record<string, unknown>): T {
       const existing = findManagedUser(store, targetUserId);
       if (existing) {
         if (existing.isProtected && !active) {
-          throw new Error('לא ניתן להשבית את חשבון האדמין הראשי (Chief Hopelet).');
+          throw new Error('לא ניתן להשבית את חשבון האדמין הראשי (oriyayo007).');
         }
         if (existing.isProtected && role !== 'אדמין') {
-          throw new Error('לא ניתן להסיר הרשאת אדמין מחשבון Chief Hopelet.');
+          throw new Error('לא ניתן להסיר הרשאת אדמין מחשבון oriyayo007.');
         }
         existing.role = role;
         existing.unitCode = unitCode;
@@ -798,7 +820,7 @@ function localDispatch<T>(action: string, payload: Record<string, unknown>): T {
       if (idx === -1) throw new Error('החשבון לא נמצא.');
       if (store.users[idx].isProtected) {
         logSecurityEvent('ACCESS_DENIED', admin.userId, 'נחסם ניסיון מחיקת חשבון מוגן', 'critical');
-        throw new Error('לא ניתן למחוק את חשבון האדמין הראשי (Chief Hopelet).');
+        throw new Error('לא ניתן למחוק את חשבון האדמין הראשי (oriyayo007).');
       }
       const deletedId = store.users[idx].userId;
       store.users.splice(idx, 1);
@@ -1134,17 +1156,43 @@ export async function callBackend<T = unknown>(
     throw new Error('כתובת השרת (SCRIPT_URL) אינה מאושרת. נדרשת כתובת Google Apps Script תקנית.');
   }
 
-  const response = await fetch(config.scriptUrl.trim(), {
-    method: 'POST',
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify({ action, ...payload }),
-  });
+  let response: Response;
+  try {
+    response = await fetch(config.scriptUrl.trim(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action, ...payload }),
+    });
+  } catch (err) {
+    const rawMsg = err instanceof Error ? err.message : '';
+    if (rawMsg === 'Failed to fetch' || err instanceof TypeError) {
+      throw new Error(
+        'לא ניתן להתחבר ל-Google Apps Script (חסימת CORS או שגיאת פריסה). יש לוודא שב-Code.gs קיימת הפונקציה doPost(e), שהפריסה הוגדרה כ-New version ושההרשאה היא Anyone.'
+      );
+    }
+    throw err;
+  }
 
   if (!response.ok) {
     throw new Error(`שגיאת שרת (${response.status})`);
   }
 
-  const json = (await response.json()) as { ok: boolean; data?: T; error?: string };
+  const rawText = await response.text();
+  if (rawText.includes('Script function not found: doPost')) {
+    throw new Error(
+      'ב-Apps Script חסרה הפונקציה doPost. הדבק את קוד Code.gs המלא ובצע Deploy → Manage deployments → Edit → New version.'
+    );
+  }
+
+  let json: { ok: boolean; data?: T; error?: string };
+  try {
+    json = JSON.parse(rawText) as { ok: boolean; data?: T; error?: string };
+  } catch {
+    throw new Error(
+      'השרת החזיר תגובת HTML במקום JSON. יש לוודא שהגישה בפריסת Apps Script היא Anyone ושבוצע Deploy לגרסה חדשה.'
+    );
+  }
+
   if (!json.ok) {
     throw new Error(json.error || 'שגיאת תקשורת מול Google Apps Script');
   }
@@ -1184,7 +1232,7 @@ export function restoreLocalFromSnapshot(data: {
           })
       : current.users;
 
-  // Ensure Chief Hopelet always remains intact and protected
+  // Ensure protected admin account always remains intact
   const hasAdmin = mergedUsers.some((u) => u.role === 'אדמין');
   if (!hasAdmin) {
     const existingAdmin = current.users.find((u) => u.isProtected);

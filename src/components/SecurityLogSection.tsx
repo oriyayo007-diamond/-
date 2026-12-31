@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { RefreshCw, ShieldCheck } from 'lucide-react';
 import { loadSecurityLog, SecurityLogEntry } from '../lib/security';
 import { formatHebrewDateTime } from '../lib/dateUtils';
+import { InfoTrigger } from './HelpContext';
 
 const SAFEGUARD_REGISTER = [
   {
@@ -60,11 +61,9 @@ export function SecurityLogSection() {
           <div>
             <h2 className="flex items-center gap-2 text-base font-semibold text-[#0F172A]">
               <ShieldCheck className="h-4 w-4 text-[#1B365D]" aria-hidden="true" />
-              רישום הגנות ומניעת איומים פעילה
+              <span>רישום הגנות ומניעת איומים פעילה</span>
+              <InfoTrigger topicId="admin-security" label="הסבר על יומן אבטחה" />
             </h2>
-            <p className="mt-1 text-xs text-[#64748B]">
-              סיכום הבדיקות שבוצעו במערכת וההגנות שמופעלות בפועל. הפירוט המלא שמור גם בקובץ SECURITY_AUDIT.md.
-            </p>
           </div>
         </div>
 
@@ -89,9 +88,6 @@ export function SecurityLogSection() {
             <h3 className="text-base font-semibold text-[#0F172A]">
               יומן אירועי אבטחה חי ({entries.length})
             </h3>
-            <p className="mt-0.5 text-xs text-[#64748B]">
-              מתעד כשלי כניסה, נעילות, חסימות הרשאה, שינויי סיסמאות, שינויי שרת ושחזורים (ללא שמירת סיסמאות גלויות).
-            </p>
           </div>
           <button
             type="button"

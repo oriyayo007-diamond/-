@@ -9,6 +9,7 @@ import {
 } from '../lib/dateUtils';
 import { formatUnitLabel, parseUnitId } from '../lib/unitUtils';
 import { getApprovalLabelColor } from '../lib/backend';
+import { InfoTrigger } from './HelpContext';
 
 interface SoldierViewProps {
   userId: string;
@@ -68,10 +69,10 @@ export function SoldierView({
       {/* Request Submission Form */}
       <section className="rounded-xl border border-[#E2E8F0] bg-white p-5 sm:p-6">
         <div className="mb-4">
-          <h2 className="text-lg font-semibold text-[#0F172A]">הגשת בקשה למפגש חופ״ל</h2>
-          <p className="mt-1 text-sm text-[#64748B]">
-            הבקשה מועברת לאישור המפקד הישיר ולשיבוץ סלוט זמינות (רמת טופס 102 בלבד).
-          </p>
+          <div className="flex items-center gap-2">
+            <h2 className="text-lg font-semibold text-[#0F172A]">הגשת בקשה למפגש חופ״ל</h2>
+            <InfoTrigger topicId="soldier-request" label="הסבר על הגשת בקשה" />
+          </div>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -155,11 +156,13 @@ export function SoldierView({
           )}
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-            <span className="text-xs text-[#64748B]">
-              {requestType === 'דחוף'
-                ? 'בקשה דחופה מייצרת התראה מיידית גם לחופ״ל.'
-                : 'שיבוץ אוטומטי יתבצע מיד לאחר אישור המפקד.'}
-            </span>
+            {requestType === 'דחוף' ? (
+              <span className="text-xs font-medium text-[#B91C1C]">
+                בקשה דחופה מייצרת התראה מיידית גם לחופ״ל.
+              </span>
+            ) : (
+              <span />
+            )}
             <button
               type="submit"
               disabled={submitting}
@@ -175,7 +178,10 @@ export function SoldierView({
       {/* Personal Requests */}
       <section className="rounded-xl border border-[#E2E8F0] bg-white p-5 sm:p-6">
         <div className="mb-3 flex items-baseline justify-between gap-4">
-          <h3 className="text-base font-semibold text-[#0F172A]">הבקשות והתורים שלי</h3>
+          <div className="flex items-center gap-2">
+            <h3 className="text-base font-semibold text-[#0F172A]">הבקשות והתורים שלי</h3>
+            <InfoTrigger topicId="soldier-tracking" label="הסבר על מעקב בקשות ותורים" />
+          </div>
           <span className="text-xs text-[#64748B] tabular-nums">
             {myRequests.length} בקשות
           </span>
@@ -245,7 +251,10 @@ export function SoldierView({
       {/* Personal Tracking & Referrals */}
       <section className="rounded-xl border border-[#E2E8F0] bg-white p-5 sm:p-6">
         <div className="mb-3 flex items-baseline justify-between gap-4">
-          <h3 className="text-base font-semibold text-[#0F172A]">מעקב והפניות פעילות</h3>
+          <div className="flex items-center gap-2">
+            <h3 className="text-base font-semibold text-[#0F172A]">מעקב והפניות פעילות</h3>
+            <InfoTrigger topicId="soldier-tracking" label="הסבר על מועדים ויעדי 14 יום" />
+          </div>
           <span className="text-xs text-[#64748B] tabular-nums">
             {myTracking.length} רשומות
           </span>

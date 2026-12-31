@@ -11,6 +11,8 @@ import {
 } from '../lib/templates';
 import { formatHebrewDateTime } from '../lib/dateUtils';
 import { isAllowedScriptUrl } from '../lib/security';
+import { DEFAULT_APPS_SCRIPT_DEPLOYMENT } from '../lib/backend';
+import { InfoTrigger } from './HelpContext';
 
 interface IntegrationModalProps {
   config: BackendConfig;
@@ -67,7 +69,9 @@ export function IntegrationModal({
 }: IntegrationModalProps) {
   const [tab, setTab] = useState<ModalTab>('connection');
   const [mode, setMode] = useState<'local' | 'live'>(config.mode);
-  const [scriptUrl, setScriptUrl] = useState(config.scriptUrl);
+  const [scriptUrl, setScriptUrl] = useState(
+    config.scriptUrl || DEFAULT_APPS_SCRIPT_DEPLOYMENT.scriptUrl
+  );
   const [error, setError] = useState('');
 
   function handleSave() {
@@ -92,9 +96,12 @@ export function IntegrationModal({
       <div className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-[#E2E8F0] bg-white shadow-xl">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-[#E2E8F0] px-5 py-4">
-          <h2 id="integration-title" className="text-lg font-semibold text-[#0F172A]">
-            חיבור Google Apps Script, WhatsApp Webhook ו-GitHub Pages
-          </h2>
+          <div className="flex min-w-0 items-center gap-2">
+            <h2 id="integration-title" className="truncate text-lg font-semibold text-[#0F172A]">
+              חיבור Google Apps Script, WhatsApp Webhook ו-GitHub Pages
+            </h2>
+            <InfoTrigger topicId="admin-server" label="הסבר על חיבור שרת ו-Webhook" />
+          </div>
           <button
             type="button"
             onClick={onClose}
@@ -180,14 +187,22 @@ export function IntegrationModal({
                     type="url"
                     value={scriptUrl}
                     onChange={(e) => setScriptUrl(e.target.value)}
-                    placeholder="https://script.google.com/macros/s/.../exec"
+                    placeholder={DEFAULT_APPS_SCRIPT_DEPLOYMENT.scriptUrl}
                     className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3.5 py-2.5 text-left font-mono text-xs text-[#0F172A] focus:border-[#1B365D]"
                   />
-                  <p className="mt-1.5 text-xs text-[#64748B]">
-                    נשמר מקומית בדפדפן בלבד. בפריסת GitHub Pages ניתן להגדיר גם דרך משתנה הסביבה{' '}
-                    <code className="font-mono text-[#0F172A]">VITE_SCRIPT_URL</code> או{' '}
-                    <code className="font-mono text-[#0F172A]">window.HOFEL_CONFIG.scriptUrl</code>.
-                  </p>
+                  <div className="mt-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-[11px] text-[#475569]">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold text-[#0F172A]">
+                        פריסת Sheets פעילה: {DEFAULT_APPS_SCRIPT_DEPLOYMENT.version}
+                      </span>
+                      <span dir="ltr" className="font-mono text-[#64748B]">
+                        {DEFAULT_APPS_SCRIPT_DEPLOYMENT.deployedAt}
+                      </span>
+                    </div>
+                    <div className="mt-1 truncate font-mono text-[10px] text-[#64748B]" dir="ltr">
+                      ID: {DEFAULT_APPS_SCRIPT_DEPLOYMENT.deploymentId}
+                    </div>
+                  </div>
                 </div>
               )}
 

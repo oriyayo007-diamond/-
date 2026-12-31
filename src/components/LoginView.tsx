@@ -13,6 +13,7 @@ import {
 } from '../lib/unitUtils';
 import { useViewport } from '../hooks/useViewport';
 import { PWAInstallButton } from './PWAInstallButton';
+import { InfoTrigger } from './HelpContext';
 
 interface LoginViewProps {
   config: BackendConfig;
@@ -208,14 +209,11 @@ export function LoginView({
           }`}
         >
           {isMobile || bannerError ? (
-            <div className="flex flex-col items-center gap-2 text-center">
-              <img
-                src="./logo-emblem.png"
-                alt="סמל חופלת"
-                className="h-20 w-20 rounded-full object-cover"
-              />
-              <span className="font-display text-lg font-bold text-[#1B365D]">חופ״לת</span>
-            </div>
+            <img
+              src="./logo-emblem.png"
+              alt="סמל חופלת"
+              className="h-20 w-20 rounded-full object-cover"
+            />
           ) : (
             <img
               src="./header-banner.jpg"
@@ -236,12 +234,12 @@ export function LoginView({
           }`}
         >
           <div>
-            <h1 className="text-xl font-bold tracking-tight text-[#0F172A] sm:text-2xl">
-              כניסה למערכת
-            </h1>
-            <p className="mt-1 text-xs leading-relaxed text-[#64748B] sm:text-sm">
-              הזן מזהה אנונימי וסיסמה (PIN)
-            </p>
+            <div className="flex items-center gap-2">
+              <h1 className="text-xl font-bold tracking-tight text-[#0F172A] sm:text-2xl">
+                כניסה למערכת
+              </h1>
+              <InfoTrigger topicId="login-unit" label="הסבר על כניסה ומזהה G#P#M#" />
+            </div>
 
             <form onSubmit={handleSubmit} className="mt-5 space-y-4">
               <div>
@@ -257,7 +255,7 @@ export function LoginView({
                   autoComplete="username"
                   value={userId}
                   onChange={(e) => setUserId(e.target.value)}
-                  placeholder="G1P1M1-04 · MEDIC-01 · Chief Hopelet"
+                  placeholder="G1P1M1-04 · MEDIC-01 · oriyayo007"
                   className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3.5 py-2.5 font-mono text-sm text-[#0F172A] placeholder:font-sans placeholder:text-[#94A3B8] focus:border-[#1B365D]"
                   required
                 />
@@ -265,13 +263,13 @@ export function LoginView({
                   <p
                     className={`mt-1 text-xs ${
                       parsedId.isValid ||
-                      /^chief[\s_-]?hopelet$/i.test(userId.trim()) ||
+                      /^oriyayo007$/i.test(userId.trim()) ||
                       /^medic-(0?[1-9]|10)$/i.test(userId.trim())
                         ? 'text-[#15803D]'
                         : 'text-[#64748B]'
                     }`}
                   >
-                    {/^chief[\s_-]?hopelet$/i.test(userId.trim())
+                    {/^oriyayo007$/i.test(userId.trim())
                       ? 'אדמין ראשי'
                       : /^medic-(0?[1-9]|10)$/i.test(userId.trim())
                       ? 'חשבון חופ״ל'
@@ -369,8 +367,9 @@ export function LoginView({
           </div>
 
           {/* Single clean footer row */}
-          <div className="mt-4 flex items-center justify-center border-t border-[#E2E8F0] pt-3.5 text-xs">
+          <div className="mt-4 flex items-center justify-center gap-2 border-t border-[#E2E8F0] pt-3.5 text-xs">
             <PWAInstallButton variant="link" />
+            <InfoTrigger topicId="install-pwa" label="הסבר על התקנה בנייד ובמחשב" />
           </div>
         </section>
       </div>

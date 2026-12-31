@@ -21,6 +21,7 @@ import {
 } from '../lib/backup';
 import { formatHebrewDateTime } from '../lib/dateUtils';
 import { logSecurityEvent, verifyBackupSnapshot } from '../lib/security';
+import { InfoTrigger } from './HelpContext';
 
 interface BackupSectionProps {
   settings: BackupSettings;
@@ -74,7 +75,7 @@ export function BackupSection({
       const parsed = JSON.parse(text) as unknown;
       const check = await verifyBackupSnapshot(parsed);
       if (!check.valid) {
-        logSecurityEvent('BACKUP_TAMPER_BLOCKED', 'Chief Hopelet', check.reason, 'critical');
+        logSecurityEvent('BACKUP_TAMPER_BLOCKED', 'oriyayo007', check.reason, 'critical');
         throw new Error(check.reason);
       }
       await onRestoreSnapshot(check.snapshot);
@@ -92,11 +93,9 @@ export function BackupSection({
           <div>
             <h2 className="flex items-center gap-2 text-base font-semibold text-[#0F172A]">
               <ShieldCheck className="h-4 w-4 text-[#1B365D]" aria-hidden="true" />
-              גיבוי יומי אוטומטי, כפילות ושליחה לדוא״ל אדמין
+              <span>גיבוי יומי אוטומטי, כפילות ושליחה לדוא״ל אדמין</span>
+              <InfoTrigger topicId="admin-backup" label="הסבר על גיבוי יומי ושחזור" />
             </h2>
-            <p className="mt-1 text-xs text-[#64748B]">
-              שומר עותק יומי מאומת (SHA-256) במאגר ההיסטוריה, מפיק כפילות קבצים (JSON + CSV) ושולח לדוא״ל שהוגדר על ידי Chief Hopelet.
-            </p>
           </div>
           {settings.lastRunAt && (
             <span className="text-xs text-[#64748B] tabular-nums">
@@ -109,8 +108,8 @@ export function BackupSection({
         <div className="mb-5 flex items-start gap-2.5 rounded-lg border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-xs text-amber-950">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#B45309]" aria-hidden="true" />
           <div className="leading-relaxed">
-            <strong className="font-semibold">סטטוס יעד ענן Firebase: </strong>
-            ההגדרה האוטומטית של Firebase נתקלה בהתנגשות יצירת release בשרת, ולכן קובץ התצורה לא נוצר אוטומטית. בינתיים הגיבוי היומי פועל במלואו עם כפילות קבצים (<span className="font-mono">JSON + CSV</span>), היסטוריה מקומית (עד 14 ימים) ושליחת דוא״ל דרך <span className="font-mono">Code.gs</span>.
+            <strong className="font-semibold">Firebase: </strong>
+            החיבור לענן ממתין להקמה בשרת; בינתיים הגיבוי המקומי, ההורדות והדוא״ל פועלים.
           </div>
         </div>
 
@@ -183,7 +182,7 @@ export function BackupSection({
                 onChange={(e) => setDraft({ ...draft, enableFirebaseBackup: e.target.checked })}
                 className="h-4 w-4 accent-[#1B365D]"
               />
-              סנכרון ענן ל-Firebase Firestore (לאחר חיבור הפרויקט)
+              סנכרון Firebase Firestore
             </label>
 
             <label className="flex cursor-pointer items-center gap-2">
@@ -193,7 +192,7 @@ export function BackupSection({
                 onChange={(e) => setDraft({ ...draft, includePinsInBackup: e.target.checked })}
                 className="h-4 w-4 accent-[#1B365D]"
               />
-              כלול קודי PIN בגיבוי (כבוי כברירת מחדל לבטיחות במייל)
+              כלול קודי PIN בגיבוי
             </label>
           </div>
 
@@ -254,10 +253,9 @@ export function BackupSection({
           )}
 
           <p className="text-[11px] text-[#64748B]">
-            מצב שליחת דוא״ל אוטומטית:{' '}
             {backendConfig.mode === 'live'
-              ? 'שליחה ישירה עם קבצי JSON + CSV מצורפים דרך Google Apps Script (sendBackupEmail).'
-              : 'במצב מקומי הדוא״ל נרשם בתור המקומי וניתן לשלוח מיידית דרך כפתור טיוטת מייל; לשליחה אוטומטית יומית ברקע יש לחבר SCRIPT_URL ולהריץ setupDailyBackupTrigger ב-Code.gs.'}
+              ? 'דוא״ל יומי נשלח ישירות דרך Apps Script.'
+              : 'דוא״ל מקומי: השתמש ב״שלח טיוטת מייל לאדמין״ או חבר Apps Script לשליחה אוטומטית.'}
           </p>
         </form>
       </section>

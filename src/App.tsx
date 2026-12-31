@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { LogOut, Menu, RefreshCw, Server, X } from 'lucide-react';
+import { HelpCircle, LogOut, Menu, RefreshCw, Server, X } from 'lucide-react';
 import {
   AuthSession,
   BackendConfig,
@@ -42,8 +42,51 @@ import { AdminView } from './components/AdminView';
 import { IntegrationModal } from './components/IntegrationModal';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { OfflineBanner } from './components/OfflineBanner';
+import { HelpProvider, useHelp } from './components/HelpContext';
+import { HelpModal } from './components/HelpModal';
 import { useViewport } from './hooks/useViewport';
 import { logSecurityEvent } from './lib/security';
+
+function HelpTriggerButton({
+  variant,
+  isAdmin,
+  onAfterClick,
+}: {
+  variant: 'icon' | 'drawer';
+  isAdmin: boolean;
+  onAfterClick?: () => void;
+}) {
+  const { openHelp } = useHelp();
+  const handleClick = () => {
+    openHelp(undefined, isAdmin ? 'admin' : 'user');
+    onAfterClick?.();
+  };
+
+  if (variant === 'drawer') {
+    return (
+      <button
+        type="button"
+        onClick={handleClick}
+        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#CBD5E1] bg-[#F5F6F8] px-3 text-xs font-semibold text-[#1B365D] transition-colors hover:border-[#1B365D]"
+      >
+        <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
+        מדריך
+      </button>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={handleClick}
+      aria-label="מדריך"
+      title="מדריך"
+      className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-[#1B365D] transition-colors hover:border-[#1B365D] hover:bg-[#1B365D] hover:text-white"
+    >
+      <HelpCircle className="h-4 w-4" aria-hidden="true" />
+    </button>
+  );
+}
 
 type SectionId = 'soldier' | 'commander' | 'medic' | 'duty' | 'admin';
 
@@ -377,7 +420,7 @@ export default function App() {
     [backupSettings, config, managedUsers, notify, session]
   );
 
-  // Trigger automatic daily backup when Chief Hopelet signs in and today's backup is due
+  // Trigger automatic daily backup when admin (oriyayo007) signs in and today's backup is due
   useEffect(() => {
     if (
       session?.role === 'אדמין' &&
@@ -569,6 +612,7 @@ export default function App() {
     navTabs.find((t) => t.id === activeTab)?.label || 'חופ״לת';
 
   return (
+    <HelpProvider isAdmin={isAdmin}>
     <div className="min-h-screen bg-[#F5F6F8] text-[#0F172A]">
       {/* Single Clean Sticky Header — adapts to mobile, tablet, and desktop with zero duplicate rows */}
       <header className="sticky top-0 z-30 border-b border-[#E2E8F0] bg-[#F5F6F8]/95 backdrop-blur-sm">
@@ -644,6 +688,7 @@ export default function App() {
                     <Server className="h-4 w-4" aria-hidden="true" />
                   </button>
                 )}
+                <HelpTriggerButton variant="icon" isAdmin={isAdmin} />
                 <PWAInstallButton variant="header" />
                 {session && (
                   <button
@@ -728,6 +773,11 @@ export default function App() {
                       חיבור שרת ו-Webhook
                     </button>
                   )}
+                  <HelpTriggerButton
+                    variant="drawer"
+                    isAdmin={isAdmin}
+                    onAfterClick={() => setMenuOpen(false)}
+                  />
                   <PWAInstallButton variant="header" />
                   <button
                     type="button"
@@ -741,6 +791,11 @@ export default function App() {
               </div>
             ) : (
               <div className="mx-auto flex max-w-[520px] flex-col gap-2">
+                <HelpTriggerButton
+                  variant="drawer"
+                  isAdmin={false}
+                  onAfterClick={() => setMenuOpen(false)}
+                />
                 <PWAInstallButton variant="card" />
               </div>
             )}
@@ -855,6 +910,9 @@ export default function App() {
         />
       )}
 
+      {/* Visual Help & Training Modal */}
+      <HelpModal />
+
       {/* Offline Status Banner */}
       <OfflineBanner />
 
@@ -871,5 +929,6 @@ export default function App() {
         </div>
       )}
     </div>
+    </HelpProvider>
   );
 }

@@ -15,8 +15,9 @@
 3. בכל דחיפה ל-`main`, האפליקציה תיבנה ותתפרסם אוטומטית.
 
 ## חיבור ל-Google Apps Script (`SCRIPT_URL`)
+- **גרסה פעילה:** Version 2 (Dec 31, 2026, 8:15 PM)
+- **Deployment ID:** `AKfycbyGwblWgDG0IYEfJ2IOVrusS9MOhexKuALE6DI1eLEDciS5ulnvWqiGWsrf5Wc7HrCH1g`
+- **Web App URL:** `https://script.google.com/macros/s/AKfycbyGwblWgDG0IYEfJ2IOVrusS9MOhexKuALE6DI1eLEDciS5ulnvWqiGWsrf5Wc7HrCH1g/exec`
+
 כל קריאת שרת מתבצעת ב-`POST` עם `Content-Type: text/plain;charset=utf-8` (למניעת שגיאות CORS מול Apps Script).
-ניתן להגדיר את הכתובת באחת משלוש דרכים:
-1. מתוך כפתור **״חיבור שרת״** בממשק (נשמר ב-`localStorage`).
-2. באמצעות משתנה סביבה בזמן build: `VITE_SCRIPT_URL`.
-3. באמצעות `window.HOFEL_CONFIG = { scriptUrl: '...' }`.
+ניתן להגדיר או להחליף את הכתובת דרך כפתור **״חיבור שרת״** בחשבון אדמין, דרך `VITE_SCRIPT_URL` או דרך `window.HOFEL_CONFIG.scriptUrl`.

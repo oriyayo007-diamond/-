@@ -4,6 +4,7 @@ import { BlockedDutyRecord } from '../types';
 import { formatHebrewDateTime } from '../lib/dateUtils';
 import { formatUnitLabel, matchesUnitFilter } from '../lib/unitUtils';
 import { UnitFilterBar, UnitFilterValue } from './UnitFilterBar';
+import { InfoTrigger } from './HelpContext';
 
 interface DutyOfficerViewProps {
   blockedDuties: BlockedDutyRecord[];
@@ -25,12 +26,12 @@ export function DutyOfficerView({ blockedDuties }: DutyOfficerViewProps) {
     <section className="rounded-xl border border-[#E2E8F0] bg-white p-5 sm:p-6">
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold text-[#0F172A]">
-            תאריכים ושעות חסומים לשיבוץ תורנויות
-          </h2>
-          <p className="mt-1 text-xs text-[#64748B]">
-            תצוגה מצומצמת לשמירה על סודיות רפואית — מוצגים חלונות זמן חסומים בלבד ללא פרטי בקשה או הערות.
-          </p>
+          <div className="flex items-center gap-2">
+            <h2 className="text-lg font-semibold text-[#0F172A]">
+              תאריכים ושעות חסומים לשיבוץ תורנויות
+            </h2>
+            <InfoTrigger topicId="duty-blocked" label="הסבר על חסימות תורנויות" />
+          </div>
         </div>
         <span className="text-xs text-[#64748B] tabular-nums">
           {filtered.length} חסימות פעילות
@@ -46,8 +47,8 @@ export function DutyOfficerView({ blockedDuties }: DutyOfficerViewProps) {
           <thead>
             <tr className="border-b border-[#E2E8F0] text-xs font-medium text-[#64748B]">
               <th className="py-2.5 pl-3 pr-2 font-medium">מזהה חייל</th>
-              <th className="py-2.5 px-3 font-medium">מסגרת (G#P#M#)</th>
-              <th className="py-2.5 px-3 font-medium">מועד תור קבוע (חסום לתורנות)</th>
+              <th className="py-2.5 px-3 font-medium">מסגרת</th>
+              <th className="py-2.5 px-3 font-medium">מועד חסום</th>
               <th className="py-2.5 pr-3 pl-2 font-medium">סטטוס</th>
             </tr>
           </thead>

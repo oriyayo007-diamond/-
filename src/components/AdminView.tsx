@@ -23,6 +23,7 @@ import { BATTALIONS, COMPANIES, PLATOONS, buildUnitCode } from '../lib/unitUtils
 import { generateSecurePin } from '../lib/security';
 import { BackupSection } from './BackupSection';
 import { SecurityLogSection } from './SecurityLogSection';
+import { InfoTrigger } from './HelpContext';
 
 interface AdminViewProps {
   users: ManagedUser[];
@@ -290,12 +291,12 @@ export function AdminView({
       {/* Add User Form */}
       <section className="rounded-xl border border-[#E2E8F0] bg-white p-5 sm:p-6">
         <div className="mb-4">
-          <h2 className="text-base font-semibold text-[#0F172A]">
-            הוספת חשבון / בעל תפקיד חדש
-          </h2>
-          <p className="mt-1 text-xs text-[#64748B]">
-            הרשאת Chief Hopelet בלבד — יצירת משתמשים חדשים, שיוך למסגרת G#P#M# וקביעת סיסמת PIN.
-          </p>
+          <div className="flex items-center gap-2">
+            <h2 className="text-base font-semibold text-[#0F172A]">
+              הוספת חשבון / בעל תפקיד חדש
+            </h2>
+            <InfoTrigger topicId="admin-users" label="הסבר על ניהול משתמשים וסיסמאות" />
+          </div>
         </div>
 
         <form onSubmit={handleCreateUser} className="space-y-4">
@@ -316,7 +317,7 @@ export function AdminView({
             </div>
             <div>
               <label htmlFor="newUserLabel" className="mb-1 block text-xs font-medium text-[#0F172A]">
-                תיאור תפקיד (ללא שם מלא)
+                תיאור תפקיד
               </label>
               <input
                 id="newUserLabel"
@@ -348,7 +349,7 @@ export function AdminView({
             </div>
             <div>
               <label htmlFor="newUserPin" className="mb-1 block text-xs font-medium text-[#0F172A]">
-                קוד PIN ראשוני (מינימום 4 תווים)
+                קוד PIN (4+ תווים)
               </label>
               <div className="flex gap-1.5">
                 <input
@@ -512,7 +513,8 @@ export function AdminView({
         <div className="mb-3 flex items-baseline justify-between gap-4">
           <h3 className="flex items-center gap-2 text-base font-semibold text-[#0F172A]">
             <KeyRound className="h-4 w-4 text-[#1B365D]" aria-hidden="true" />
-            ניהול סיסמאות והרשאות ({filteredUsers.length})
+            <span>ניהול סיסמאות והרשאות ({filteredUsers.length})</span>
+            <InfoTrigger topicId="admin-users" label="הסבר על איפוס סיסמאות והרשאות" />
           </h3>
           {loading && <span className="text-xs text-[#64748B]">טוען משתמשים...</span>}
         </div>
@@ -524,7 +526,7 @@ export function AdminView({
                 <th className="py-2.5 pl-3 pr-2 font-medium">מזהה חשבון</th>
                 <th className="py-2.5 px-3 font-medium">תפקיד</th>
                 <th className="py-2.5 px-3 font-medium">הרשאת מסגרת</th>
-                <th className="py-2.5 px-3 font-medium">סיסמה / PIN נוכחי</th>
+                <th className="py-2.5 px-3 font-medium">PIN נוכחי</th>
                 <th className="py-2.5 px-3 font-medium">עדכון סיסמה</th>
                 <th className="py-2.5 px-3 font-medium">סטטוס</th>
                 <th className="py-2.5 pr-3 pl-2 font-medium">פעולות</th>

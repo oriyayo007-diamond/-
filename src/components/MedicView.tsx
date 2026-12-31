@@ -26,6 +26,7 @@ import {
 import { formatUnitLabel, matchesUnitFilter, parseUnitId } from '../lib/unitUtils';
 import { getApprovalLabelColor } from '../lib/backend';
 import { UnitFilterBar, UnitFilterValue } from './UnitFilterBar';
+import { InfoTrigger } from './HelpContext';
 
 interface MedicViewProps {
   requests: RequestRecord[];
@@ -168,12 +169,12 @@ export function MedicView({
       <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-12">
         {/* Add Availability Slot */}
         <section className="flex flex-col rounded-xl border border-[#E2E8F0] bg-white p-5 sm:p-6 lg:col-span-5">
-          <h2 className="text-base font-semibold text-[#0F172A]">
-            הוספת סלוט זמינות ליומן חופ״ל
-          </h2>
-          <p className="mt-1 text-xs text-[#64748B]">
-            סלוטים פנויים משמשים לשיבוץ אוטומטי בעת אישור מפקד או לשיבוץ ידני.
-          </p>
+          <div className="flex items-center gap-2">
+            <h2 className="text-base font-semibold text-[#0F172A]">
+              הוספת סלוט זמינות ליומן חופ״ל
+            </h2>
+            <InfoTrigger topicId="medic-slots" label="הסבר על ניהול סלוטים" />
+          </div>
 
           <form onSubmit={handleAddSlot} className="mt-4 space-y-3">
             <div>
@@ -278,12 +279,12 @@ export function MedicView({
 
         {/* Follow-up & Referral Editor */}
         <section className="flex flex-col rounded-xl border border-[#E2E8F0] bg-white p-5 sm:p-6 lg:col-span-7">
-          <h2 className="text-base font-semibold text-[#0F172A]">
-            עדכון קבלת חייל / הפניה להמשך טיפול
-          </h2>
-          <p className="mt-1 text-xs text-[#64748B]">
-            חישוב אוטומטי של יעד גג 14 יום (ללא מועד קבוע) או החזרת ממצאים תוך 48 שעות (לאחר תור קבוע).
-          </p>
+          <div className="flex items-center gap-2">
+            <h2 className="text-base font-semibold text-[#0F172A]">
+              עדכון קבלת חייל / הפניה להמשך טיפול
+            </h2>
+            <InfoTrigger topicId="medic-slots" label="הסבר על יעדי 14 יום ו-48 שעות" />
+          </div>
 
           <form onSubmit={handleSaveFollowUp} className="mt-4 flex flex-1 flex-col space-y-4">
             <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
@@ -330,7 +331,7 @@ export function MedicView({
 
               <div>
                 <label htmlFor="trkAppt" className="mb-1 block text-xs font-medium text-[#0F172A]">
-                  מועד תור קבוע (אם נקבע — נועל לתורנויות)
+                  מועד תור קבוע
                 </label>
                 <input
                   id="trkAppt"
@@ -360,7 +361,7 @@ export function MedicView({
 
             <div>
               <label htmlFor="trkNote" className="mb-1 block text-xs font-medium text-[#0F172A]">
-                הערה מנהלתית למפקד (רמת טופס 102 בלבד, ללא מידע רפואי)
+                הערה מנהלתית
               </label>
               <input
                 id="trkNote"
@@ -435,7 +436,7 @@ export function MedicView({
       {/* Unit Hierarchy Filter Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-white px-5 py-3.5">
         <span className="text-xs font-semibold text-[#0F172A]">
-          סינון לפי מסגרת (G#P#M#)
+          סינון מסגרת
         </span>
         <UnitFilterBar value={unitFilter} onChange={setUnitFilter} />
       </div>
@@ -619,12 +620,12 @@ export function MedicView({
       <section className="rounded-xl border border-[#E2E8F0] bg-white p-5 sm:p-6">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="text-base font-semibold text-[#0F172A]">
-              ייצוא סוף יום להזנה במערכת הצבאית
-            </h3>
-            <p className="mt-0.5 text-xs text-[#64748B]">
-              ייצוא קידוד UTF-8 כולל BOM לפתיחה תקינה בעברית באקסל.
-            </p>
+            <div className="flex items-center gap-2">
+              <h3 className="text-base font-semibold text-[#0F172A]">
+                ייצוא סוף יום להזנה במערכת הצבאית
+              </h3>
+              <InfoTrigger topicId="medic-slots" label="הסבר על ייצוא נתונים" />
+            </div>
           </div>
           {exportOutput && (
             <button

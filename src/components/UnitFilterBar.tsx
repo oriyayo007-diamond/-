@@ -22,7 +22,7 @@ export function UnitFilterBar({ value, onChange }: UnitFilterBarProps) {
         onChange={(e) => onChange({ ...value, battalion: e.target.value })}
         className="rounded-lg border border-[#CBD5E1] bg-white px-2.5 py-2 text-xs font-medium text-[#0F172A] focus:border-[#1B365D]"
       >
-        <option value="">כל הגדודים (1–3)</option>
+        <option value="">כל הגדודים</option>
         {BATTALIONS.map((g) => (
           <option key={g} value={String(g)}>
             גדוד {g} (G{g})
@@ -36,7 +36,7 @@ export function UnitFilterBar({ value, onChange }: UnitFilterBarProps) {
         onChange={(e) => onChange({ ...value, company: e.target.value })}
         className="rounded-lg border border-[#CBD5E1] bg-white px-2.5 py-2 text-xs font-medium text-[#0F172A] focus:border-[#1B365D]"
       >
-        <option value="">כל הפלוגות (1–5)</option>
+        <option value="">כל הפלוגות</option>
         {COMPANIES.map((p) => (
           <option key={p} value={String(p)}>
             פלוגה {p} (P{p})
@@ -50,7 +50,7 @@ export function UnitFilterBar({ value, onChange }: UnitFilterBarProps) {
         onChange={(e) => onChange({ ...value, platoon: e.target.value })}
         className="rounded-lg border border-[#CBD5E1] bg-white px-2.5 py-2 text-xs font-medium text-[#0F172A] focus:border-[#1B365D]"
       >
-        <option value="">כל המחלקות (1–5)</option>
+        <option value="">כל המחלקות</option>
         {PLATOONS.map((m) => (
           <option key={m} value={String(m)}>
             מחלקה {m} (M{m})
