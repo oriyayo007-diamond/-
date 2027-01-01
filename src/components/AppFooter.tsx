@@ -32,7 +32,7 @@ function LicenseBadge({
 
 export function AppFooter() {
   return (
-    <footer className="mt-auto border-t border-[#E2E8F0] bg-[#F5F6F8] px-4 py-4 text-center text-xs text-[#475569] sm:px-6">
+    <footer className="mt-auto border-t border-[#E2D9C5] bg-[#EFE8D5]/70 px-4 py-4 text-center text-xs text-[#475569] sm:px-6">
       <div className="mx-auto flex max-w-[1200px] flex-col items-center gap-2.5">
         {/* Developer attribution & CC BY-NC-SA 4.0 link */}
         <p className="text-xs text-[#334155]">

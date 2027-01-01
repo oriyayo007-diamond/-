@@ -100,7 +100,7 @@ export function TrainingDeckModal({
             <img
               src="./logo-emblem.png"
               alt="סמל חופ״לת"
-              className="h-7 w-7 shrink-0 rounded-full object-cover"
+              className="h-9 w-9 shrink-0 rounded-full object-cover shadow-xs"
             />
             <div className="min-w-0">
               <p className="truncate text-sm font-bold text-[#0F172A]">
@@ -131,14 +131,14 @@ export function TrainingDeckModal({
         </div>
 
         {/* Slide Body */}
-        <div className="flex-1 overflow-y-auto bg-[#F5F6F8] p-4 sm:p-8">
+        <div className="bg-topo-sand flex-1 overflow-y-auto p-4 sm:p-8">
           {/* SLIDE 1: Cover */}
           {slide === 0 && (
             <div className="mx-auto flex min-h-[340px] max-w-3xl flex-col items-center justify-center rounded-2xl border border-[#E2E8F0] bg-gradient-to-b from-[#1B365D] to-[#132846] px-6 py-10 text-center text-white shadow-sm sm:px-10">
               <img
                 src="./logo-emblem.png"
                 alt="סמל חופ״לת"
-                className="h-20 w-20 rounded-full border-2 border-white/40 object-cover shadow-md"
+                className="h-24 w-24 rounded-full border-2 border-white/40 object-cover shadow-md"
               />
               <p className="mt-5 text-xs font-semibold tracking-wider text-slate-300">
                 בלמ״ס · תדריך משתמשים קצר

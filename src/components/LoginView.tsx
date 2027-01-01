@@ -216,21 +216,21 @@ export function LoginView({
           isDesktop ? 'grid grid-cols-12' : 'max-w-[520px]'
         }`}
       >
-        {/* Brand Visual Area: compact circular emblem on mobile, refined banner on tablet/desktop */}
+        {/* Brand Visual Area: large emblem on clear topographic sand background */}
         <div
-          className={`flex flex-col items-center justify-center bg-[#F7F3E6] ${
+          className={`bg-topo-sand-strong flex flex-col items-center justify-center ${
             isDesktop
-              ? 'col-span-6 border-l border-[#E2E8F0] p-6'
+              ? 'col-span-6 border-l border-[#E2D9C5] p-6'
               : isMobile
-              ? 'border-b border-[#E2E8F0] px-4 py-5'
-              : 'border-b border-[#E2E8F0] p-5'
+              ? 'border-b border-[#E2D9C5] px-4 py-6'
+              : 'border-b border-[#E2D9C5] p-5'
           }`}
         >
           {isMobile || bannerError ? (
             <img
               src="./logo-emblem.png"
               alt="סמל חופלת"
-              className="h-20 w-20 rounded-full object-cover"
+              className="h-36 w-36 rounded-full object-cover shadow-md ring-2 ring-[#6B4E2E]/25"
             />
           ) : (
             <img
@@ -238,7 +238,7 @@ export function LoginView({
               alt="סמל חופלת על רקע מפה טופוגרפית"
               referrerPolicy="no-referrer"
               onError={() => setBannerError(true)}
-              className={`w-full object-contain ${
+              className={`w-full rounded-xl object-contain ${
                 isDesktop ? 'max-h-[260px]' : 'max-h-[160px]'
               }`}
             />

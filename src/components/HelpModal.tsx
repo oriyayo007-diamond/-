@@ -105,7 +105,7 @@ export function HelpModal() {
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-2xl border border-[#E2E8F0] bg-[#F5F6F8] shadow-xl sm:rounded-2xl ${
+        className={`bg-topo-sand flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-2xl border border-[#E2D9C5] shadow-xl sm:rounded-2xl ${
           isDesktop ? 'max-w-5xl' : 'max-w-3xl'
         }`}
       >

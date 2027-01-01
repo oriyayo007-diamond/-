@@ -668,10 +668,10 @@ export default function App() {
 
   return (
     <HelpProvider isAdmin={isAdmin}>
-    <div className="flex min-h-screen flex-col bg-[#F5F6F8] text-[#0F172A]">
+    <div className="bg-topo-sand flex min-h-screen flex-col text-[#0F172A]">
       {/* Single Clean Sticky Header — adapts to mobile, tablet, and desktop with zero duplicate rows */}
-      <header className="sticky top-0 z-30 border-b border-[#E2E8F0] bg-[#F5F6F8]/95 backdrop-blur-sm">
-        <div className="mx-auto flex h-14 max-w-[1200px] items-center justify-between gap-3 px-4 sm:px-6">
+      <header className="sticky top-0 z-30 border-b border-[#E2D9C5] bg-[#F7F3E6]/92 backdrop-blur-sm">
+        <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between gap-3 px-4 sm:px-6">
           {/* Brand / Active View Title */}
           <a
             href="#top"
@@ -680,12 +680,12 @@ export default function App() {
               setMenuOpen(false);
               if (session) setActiveTab(getDefaultTabForRole(session.role));
             }}
-            className="flex min-w-0 shrink items-center gap-2.5 whitespace-nowrap font-display text-base font-bold tracking-tight text-[#1B365D]"
+            className="flex min-w-0 shrink items-center gap-2.5 whitespace-nowrap font-display text-base font-bold tracking-tight text-[#1B365D] sm:text-lg"
           >
             <img
               src="./logo-emblem.png"
               alt="סמל חופלת"
-              className="h-8 w-8 shrink-0 rounded-full object-cover"
+              className="h-10 w-10 shrink-0 rounded-full object-cover shadow-xs"
             />
             <span className="truncate">
               {isMobile && session ? activeTabLabel : 'חופ״לת'}

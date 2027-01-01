@@ -83,7 +83,7 @@ export function PWAInstallButton({
                 <img
                   src="./logo-emblem.png"
                   alt="סמל חופלת"
-                  className="h-11 w-11 shrink-0 rounded-full object-cover"
+                  className="h-14 w-14 shrink-0 rounded-full object-cover shadow-xs"
                 />
                 <div>
                   <h3

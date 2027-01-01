@@ -6,9 +6,9 @@
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
   --color-command: #1b365d;
   --color-command-hover: #142a4a;
-  --color-canvas: #f5f6f8;
+  --color-canvas: #f7f3e6;
   --color-surface: #ffffff;
-  --color-hairline: #e2e8f0;
+  --color-hairline: #e2d9c5;
   --color-nominal: #15803d;
   --color-caution: #b45309;
   --color-urgent: #b91c1c;
@@ -19,12 +19,14 @@
     direction: rtl;
     font-family: var(--font-sans);
     scroll-behavior: smooth;
-    background-color: #f5f6f8;
+    background-color: #f7f3e6;
     overflow-x: clip;
   }
 
   body {
-    background-color: #f5f6f8;
+    background-color: #f7f3e6;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='360' viewBox='0 0 360 360'%3E%3Cg fill='none' stroke='%238b6b46' stroke-linecap='round'%3E%3Cpath stroke-width='0.6' stroke-opacity='0.11' d='M180 0v360M0 180h360'/%3E%3Cpath stroke-width='1' stroke-opacity='0.16' d='M-20 48c46-18 82 28 134 16s88-58 148-40 94 64 128 32'/%3E%3Cpath stroke-width='0.9' stroke-opacity='0.13' d='M-20 82c54-20 96 34 150 18s84-62 142-40 86 68 122 30'/%3E%3Cpath stroke-width='1.1' stroke-opacity='0.18' d='M-10 132c44 26 88-10 128-36s82-18 118 20 84 48 136 16'/%3E%3Cpath stroke-width='0.9' stroke-opacity='0.13' d='M-10 210c52-24 94 22 142 36s102-12 138-54 68-22 108 12'/%3E%3Cpath stroke-width='1.1' stroke-opacity='0.17' d='M-20 268c60-28 112 20 166 10s86-48 134-36 74 42 106 24'/%3E%3Cpath stroke-width='0.9' stroke-opacity='0.13' d='M-20 318c50-16 98 28 154 14s90-54 146-32 76 52 110 22'/%3E%3Cpath stroke-width='1.1' stroke-opacity='0.18' d='M78 156c18-24 58-28 74-6s-2 54-30 62-56-8-58-32c-1-10 5-16 14-24z'/%3E%3Cpath stroke-width='0.9' stroke-opacity='0.14' d='M94 166c10-12 32-14 40-3s-1 28-16 32-30-4-31-16c-1-5 2-9 7-13z'/%3E%3Cpath stroke-width='1.1' stroke-opacity='0.17' d='M244 242c24-28 72-24 84 4s-16 58-48 64-56-12-54-38c1-12 8-20 18-30z'/%3E%3Cpath stroke-width='0.9' stroke-opacity='0.13' d='M262 254c12-14 38-12 44 2s-8 30-24 33-28-6-27-20c0-6 3-10 7-15z'/%3E%3Cpath stroke-width='0.9' stroke-opacity='0.13' d='M250 42c16-18 48-20 62-2s-4 40-26 48-48-8-48-26c0-8 5-14 12-20z'/%3E%3Cpath stroke-width='0.9' stroke-opacity='0.12' d='M16 308c18-16 48-10 54 12s-14 38-36 36-32-16-28-32c2-7 5-12 10-16z'/%3E%3C/g%3E%3C/svg%3E");
+    background-size: 360px 360px;
     overflow-x: clip;
     margin: 0;
   }
@@ -50,6 +52,46 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+.bg-topo-sand {
+  background-color: #f7f3e6;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='360' viewBox='0 0 360 360'%3E%3Cg fill='none' stroke='%238b6b46' stroke-linecap='round'%3E%3Cpath stroke-width='0.65' stroke-opacity='0.16' d='M180 0v360M0 180h360'/%3E%3Cpath stroke-width='1.15' stroke-opacity='0.26' d='M-20 48c46-18 82 28 134 16s88-58 148-40 94 64 128 32'/%3E%3Cpath stroke-width='0.95' stroke-opacity='0.21' d='M-20 82c54-20 96 34 150 18s84-62 142-40 86 68 122 30'/%3E%3Cpath stroke-width='1.25' stroke-opacity='0.27' d='M-10 132c44 26 88-10 128-36s82-18 118 20 84 48 136 16'/%3E%3Cpath stroke-width='0.95' stroke-opacity='0.21' d='M-10 210c52-24 94 22 142 36s102-12 138-54 68-22 108 12'/%3E%3Cpath stroke-width='1.15' stroke-opacity='0.26' d='M-20 268c60-28 112 20 166 10s86-48 134-36 74 42 106 24'/%3E%3Cpath stroke-width='0.95' stroke-opacity='0.21' d='M-20 318c50-16 98 28 154 14s90-54 146-32 76 52 110 22'/%3E%3Cpath stroke-width='1.2' stroke-opacity='0.28' d='M78 156c18-24 58-28 74-6s-2 54-30 62-56-8-58-32c-1-10 5-16 14-24z'/%3E%3Cpath stroke-width='0.95' stroke-opacity='0.22' d='M94 166c10-12 32-14 40-3s-1 28-16 32-30-4-31-16c-1-5 2-9 7-13z'/%3E%3Cpath stroke-width='1.2' stroke-opacity='0.26' d='M244 242c24-28 72-24 84 4s-16 58-48 64-56-12-54-38c1-12 8-20 18-30z'/%3E%3Cpath stroke-width='0.95' stroke-opacity='0.21' d='M262 254c12-14 38-12 44 2s-8 30-24 33-28-6-27-20c0-6 3-10 7-15z'/%3E%3Cpath stroke-width='0.95' stroke-opacity='0.21' d='M250 42c16-18 48-20 62-2s-4 40-26 48-48-8-48-26c0-8 5-14 12-20z'/%3E%3Cpath stroke-width='0.95' stroke-opacity='0.20' d='M16 308c18-16 48-10 54 12s-14 38-36 36-32-16-28-32c2-7 5-12 10-16z'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 360px 360px;
+}
+
+.bg-topo-sand-strong {
+  background-color: #f4eee0;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320' viewBox='0 0 320 320'%3E%3Cg fill='none' stroke='%237a5b38' stroke-linecap='round'%3E%3Cpath stroke-width='0.75' stroke-opacity='0.22' d='M160 0v320M0 160h320M80 0v8M240 0v8M0 80h8M0 240h8M312 80h8M312 240h8M80 312v8M240 312v8'/%3E%3Cpath stroke-width='1.35' stroke-opacity='0.34' d='M-18 40c44-16 74 26 120 14s76-52 130-34 80 56 108 26'/%3E%3Cpath stroke-width='1.1' stroke-opacity='0.28' d='M-18 70c48-18 82 32 134 16s72-56 124-34 74 60 102 24'/%3E%3Cpath stroke-width='1.35' stroke-opacity='0.34' d='M-12 114c38 22 76-8 112-30s72-14 104 18 72 42 128 14'/%3E%3Cpath stroke-width='1.1' stroke-opacity='0.28' d='M-12 186c46-22 82 20 124 32s90-10 122-48 60-20 98 10'/%3E%3Cpath stroke-width='1.35' stroke-opacity='0.32' d='M-18 238c52-24 98 18 146 8s76-42 118-30 66 36 92 20'/%3E%3Cpath stroke-width='1.1' stroke-opacity='0.26' d='M-18 282c44-14 86 24 136 12s80-48 128-28 66 46 92 18'/%3E%3Cpath stroke-width='1.4' stroke-opacity='0.38' d='M62 128c16-22 52-26 68-6s-2 48-28 56-50-8-52-28c-1-10 4-14 12-22z'/%3E%3Cpath stroke-width='1.1' stroke-opacity='0.30' d='M78 138c8-10 28-12 36-2s-1 24-14 28-26-4-27-14c0-5 2-8 5-12z'/%3E%3Cpath stroke-width='1.4' stroke-opacity='0.36' d='M206 206c22-26 64-22 76 4s-14 52-44 58-50-10-48-34c1-12 6-18 16-28z'/%3E%3Cpath stroke-width='1.1' stroke-opacity='0.28' d='M224 218c10-12 34-10 40 2s-6 26-22 30-26-6-24-18c0-5 2-9 6-14z'/%3E%3Cpath stroke-width='1.2' stroke-opacity='0.30' d='M214 32c16-16 44-18 58-2s-4 36-24 44-44-6-44-24c0-7 4-12 10-18z'/%3E%3Cpath stroke-width='1.2' stroke-opacity='0.28' d='M12 266c16-14 44-8 48 10s-12 34-32 32-28-14-24-28c2-6 4-10 8-14z'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 320px 320px;
+}
+
+/* Soft translucent warm-ivory surfaces so the sandy topographic map gently shows through */
+.bg-white {
+  background-color: rgba(255, 253, 248, 0.72);
+}
+
+main section.bg-white,
+main div.bg-white {
+  border-color: rgba(206, 194, 169, 0.72);
+}
+
+input.bg-white,
+select.bg-white,
+textarea.bg-white {
+  background-color: rgba(255, 254, 250, 0.76);
+  border-color: rgba(168, 152, 124, 0.55);
+}
+
+input.bg-white:focus,
+select.bg-white:focus,
+textarea.bg-white:focus {
+  background-color: rgba(255, 255, 255, 0.92);
+}
+
+/* Keep dialogs readable over dimmed backdrops while harmonizing with the warm canvas */
+[role="dialog"] > .bg-white {
+  background-color: rgba(255, 253, 248, 0.92);
 }
 
 @media (prefers-reduced-motion: reduce) {
