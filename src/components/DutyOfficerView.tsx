@@ -2,15 +2,16 @@ import { useMemo, useState } from 'react';
 import { Lock } from 'lucide-react';
 import { BlockedDutyRecord } from '../types';
 import { formatHebrewDateTime } from '../lib/dateUtils';
-import { formatUnitLabel, matchesUnitFilter } from '../lib/unitUtils';
+import { formatIdWithInitials, formatUnitLabel, matchesUnitFilter } from '../lib/unitUtils';
 import { UnitFilterBar, UnitFilterValue } from './UnitFilterBar';
 import { InfoTrigger } from './HelpContext';
 
 interface DutyOfficerViewProps {
   blockedDuties: BlockedDutyRecord[];
+  initialsMap?: Record<string, string>;
 }
 
-export function DutyOfficerView({ blockedDuties }: DutyOfficerViewProps) {
+export function DutyOfficerView({ blockedDuties, initialsMap }: DutyOfficerViewProps) {
   const [unitFilter, setUnitFilter] = useState<UnitFilterValue>({
     battalion: '',
     company: '',
@@ -63,7 +64,7 @@ export function DutyOfficerView({ blockedDuties }: DutyOfficerViewProps) {
               filtered.map((row, idx) => (
                 <tr key={`${row.מזהה_חייל}-${row.מועד_תור_קבוע}-${idx}`} className="hover:bg-[#F8FAFC]">
                   <td className="py-3 pl-3 pr-2 font-mono text-sm font-semibold text-[#0F172A]">
-                    {row.מזהה_חייל}
+                    {formatIdWithInitials(row.מזהה_חייל, initialsMap)}
                   </td>
                   <td className="py-3 px-3 text-xs text-[#475569]">
                     {formatUnitLabel(row.מזהה_חייל) || '—'}

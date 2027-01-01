@@ -11,6 +11,8 @@ import {
   ManagedUser,
   RequestType,
   TreatmentStatus,
+  UnitResetResult,
+  UnitSoldierResetAction,
   UrgencyLevel,
   UserRole,
   WebhookEvent,
@@ -44,6 +46,7 @@ import { PWAInstallButton } from './components/PWAInstallButton';
 import { OfflineBanner } from './components/OfflineBanner';
 import { HelpProvider, useHelp } from './components/HelpContext';
 import { HelpModal } from './components/HelpModal';
+import { AppFooter } from './components/AppFooter';
 import { useViewport } from './hooks/useViewport';
 import { logSecurityEvent } from './lib/security';
 
@@ -226,6 +229,7 @@ export default function App() {
         setSession({
           ...target,
           role: data.role,
+          initials: data.initials,
           data,
           mode: (overrideConfig ?? config).mode,
         });
@@ -258,6 +262,7 @@ export default function App() {
         userId: userId.trim(),
         pin,
         role: data.role,
+        initials: data.initials,
         data,
         mode: config.mode,
       });
@@ -320,6 +325,7 @@ export default function App() {
     unitCode: string;
     label: string;
     active: boolean;
+    initials?: string;
     newPin?: string;
   }) {
     if (!session) return;
@@ -334,10 +340,37 @@ export default function App() {
         config
       );
       await loadManagedUsers(session.userId, session.pin);
+      if (payload.targetUserId.trim().toLowerCase() === session.userId.trim().toLowerCase()) {
+        await refreshDashboard(session);
+      }
       notify(`החשבון ${payload.targetUserId} נשמר בהצלחה`);
     } catch (err) {
       notify(err instanceof Error ? err.message : 'שגיאה בשמירת חשבון', 'error');
     }
+  }
+
+  async function handleResetUnitData(payload: {
+    unitCode: string;
+    confirmUnitCode: string;
+    soldierAction: UnitSoldierResetAction;
+  }): Promise<UnitResetResult> {
+    if (!session || session.role !== 'אדמין') {
+      throw new Error('פעולה זו זמינה לאדמין בלבד.');
+    }
+    const result = await callBackend<UnitResetResult>(
+      'resetUnitData',
+      {
+        adminId: session.userId,
+        adminPin: session.pin,
+        ...payload,
+      },
+      config
+    );
+    await refreshDashboard(session);
+    notify(
+      `איפוס מסגרת ${result.unitCode} הושלם (${result.deletedRequests} בקשות, ${result.deletedTracking} מעקבים, ${result.releasedSlots} סלוטים)`
+    );
+    return result;
   }
 
   async function handleDeleteUser(targetUserId: string) {
@@ -635,7 +668,7 @@ export default function App() {
 
   return (
     <HelpProvider isAdmin={isAdmin}>
-    <div className="min-h-screen bg-[#F5F6F8] text-[#0F172A]">
+    <div className="flex min-h-screen flex-col bg-[#F5F6F8] text-[#0F172A]">
       {/* Single Clean Sticky Header — adapts to mobile, tablet, and desktop with zero duplicate rows */}
       <header className="sticky top-0 z-30 border-b border-[#E2E8F0] bg-[#F5F6F8]/95 backdrop-blur-sm">
         <div className="mx-auto flex h-14 max-w-[1200px] items-center justify-between gap-3 px-4 sm:px-6">
@@ -823,7 +856,10 @@ export default function App() {
             {session ? (
               <div className="mx-auto max-w-[1200px] space-y-3">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 border-b border-[#F1F5F9] pb-2.5 text-xs text-[#64748B]">
-                  <span className="font-mono font-semibold text-[#0F172A]">{session.userId}</span>
+                  <span className="font-mono font-semibold text-[#0F172A]">
+                    {session.userId}
+                    {session.initials ? ` (${session.initials})` : ''}
+                  </span>
                   {formatUnitLabel(session.userId) && (
                     <>
                       <span aria-hidden="true">·</span>
@@ -979,7 +1015,10 @@ export default function App() {
             {isDesktop && (
               <div className="flex items-center justify-between text-xs text-[#64748B]">
                 <div className="flex items-center gap-2">
-                  <span className="font-mono font-semibold text-[#0F172A]">{session.userId}</span>
+                  <span className="font-mono font-semibold text-[#0F172A]">
+                    {session.userId}
+                    {session.initials ? ` (${session.initials})` : ''}
+                  </span>
                   {formatUnitLabel(session.userId) && (
                     <>
                       <span aria-hidden="true">·</span>
@@ -1000,6 +1039,7 @@ export default function App() {
                 userId={session.userId}
                 requests={session.data.requests || []}
                 tracking={session.data.tracking || []}
+                initialsMap={session.data.initialsMap}
                 submitting={submittingReq}
                 onSubmitRequest={handleSubmitRequest}
               />
@@ -1013,6 +1053,7 @@ export default function App() {
                 requests={session.data.requests || []}
                 tracking={session.data.tracking || []}
                 slots={session.data.slots}
+                initialsMap={session.data.initialsMap}
                 busyReqId={busyReqId}
                 onApprove={handleApproveRequest}
                 onReject={handleRejectRequest}
@@ -1027,6 +1068,7 @@ export default function App() {
                 requests={session.data.requests || []}
                 tracking={session.data.tracking || []}
                 slots={session.data.slots || []}
+                initialsMap={session.data.initialsMap}
                 isLocalMode={config.mode === 'local'}
                 busyReqId={busyReqId}
                 onAddSlot={handleAddSlot}
@@ -1038,16 +1080,24 @@ export default function App() {
             )}
 
             {activeTab === 'duty' && (
-              <DutyOfficerView blockedDuties={session.data.blockedDuties || []} />
+              <DutyOfficerView
+                blockedDuties={session.data.blockedDuties || []}
+                initialsMap={session.data.initialsMap}
+              />
             )}
 
             {activeTab === 'admin' && session.role === 'אדמין' && (
               <AdminView
+                adminId={session.userId}
                 users={managedUsers}
+                requests={session.data.requests || []}
+                tracking={session.data.tracking || []}
+                slots={session.data.slots || []}
                 loading={usersLoading}
                 onSetPin={handleSetUserPin}
                 onUpsertUser={handleUpsertUser}
                 onDeleteUser={handleDeleteUser}
+                onResetUnitData={handleResetUnitData}
                 backupSettings={backupSettings}
                 backupHistory={backupHistory}
                 backendConfig={config}
@@ -1058,13 +1108,12 @@ export default function App() {
               />
             )}
 
-            {/* Quiet single-line Form 102 footer caption */}
-            <p className="pt-2 text-center text-[11px] text-[#64748B]">
-              בלמ״ס · תיאום מנהלתי בלבד (טופס 102) · ללא שמות מלאים, מ״א או מידע רפואי
-            </p>
           </div>
         )}
       </main>
+
+      {/* Global Footer: developer attribution & license symbols */}
+      <AppFooter />
 
       {/* Integration & Deployment Modal — ADMIN only, locked with login password */}
       {showIntegration && isAdmin && session && (

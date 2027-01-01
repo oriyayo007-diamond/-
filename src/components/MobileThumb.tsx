@@ -316,6 +316,27 @@ export function MobileThumb({ topicId, size = 'sm' }: MobileThumbProps) {
         </PhoneFrame>
       );
 
+    case 'id-mapping-policy':
+      return (
+        <PhoneFrame title="הפרדת מידע" size={size}>
+          <div className="rounded-lg border border-amber-300 bg-amber-50 p-1.5">
+            <div className="font-bold text-amber-950">מחשב סגור בלבד</div>
+            <div className="mt-0.5 text-amber-900">שם מלא · מ״א · טלפון</div>
+          </div>
+          <div className="rounded-lg border border-emerald-300 bg-emerald-50 p-1.5">
+            <div className="font-bold text-emerald-950">מערכת בלמ״ס</div>
+            <div className="mt-0.5 font-mono font-semibold text-[#1B365D]">
+              12 · 12-01 · י.י · PIN
+            </div>
+          </div>
+          <div className={hl}>
+            <div className="font-semibold text-[#0F172A]">מספור קבוע + סוף קורס</div>
+            <div className="mt-0.5 text-[#475569]">12-02 עזב → לא להעביר!</div>
+            <div className="mt-0.5 font-mono text-[#1B365D]">XLOOKUP · תבנית CSV</div>
+          </div>
+        </PhoneFrame>
+      );
+
     case 'admin-nav':
       return (
         <PhoneFrame title="תפריט אדמין" size={size}>

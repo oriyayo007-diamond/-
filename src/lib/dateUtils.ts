@@ -161,8 +161,13 @@ export function scanForm102Warnings(text: string): string[] {
   return SENSITIVE_PATTERNS.filter((p) => p.regex.test(text)).map((p) => p.message);
 }
 
-export function downloadTextFile(filename: string, content: string): void {
-  const blob = new Blob(['\uFEFF' + content], { type: 'text/plain;charset=utf-8;' });
+export function downloadTextFile(
+  filename: string,
+  content: string,
+  mimeType = 'text/plain;charset=utf-8;'
+): void {
+  const needsBom = !mimeType.includes('json') && !content.startsWith('\uFEFF');
+  const blob = new Blob([needsBom ? '\uFEFF' + content : content], { type: mimeType });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;

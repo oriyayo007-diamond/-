@@ -6,7 +6,7 @@ import {
   formatHebrewDateTime,
   treatmentStatusLabel,
 } from '../lib/dateUtils';
-import { formatUnitLabel, matchesUnitFilter } from '../lib/unitUtils';
+import { formatIdWithInitials, formatUnitLabel, matchesUnitFilter } from '../lib/unitUtils';
 import { UnitFilterBar, UnitFilterValue } from './UnitFilterBar';
 import { InfoTrigger } from './HelpContext';
 import { ScheduleCalendarView } from './ScheduleCalendarView';
@@ -18,6 +18,7 @@ interface CommanderViewProps {
   requests: RequestRecord[];
   tracking: TrackingRecord[];
   slots?: AvailabilitySlot[];
+  initialsMap?: Record<string, string>;
   busyReqId: string | null;
   onApprove: (reqId: string, slotId?: string) => Promise<void>;
   onReject: (reqId: string) => Promise<void>;
@@ -31,6 +32,7 @@ export function CommanderView({
   requests,
   tracking,
   slots = [],
+  initialsMap,
   busyReqId,
   onApprove,
   onReject,
@@ -184,6 +186,7 @@ export function CommanderView({
         slots={filteredSlots}
         tracking={filteredTracking}
         requests={requests}
+        initialsMap={initialsMap}
         infoTopicId="calendar-schedule"
         unitFilter={unitFilter}
         currentUserId={userId}
@@ -237,7 +240,7 @@ export function CommanderView({
                       </td>
                       <td className="py-3 px-3">
                         <div className="font-mono text-sm font-semibold text-[#0F172A] tabular-nums">
-                          {r.מזהה_חייל}
+                          {formatIdWithInitials(r.מזהה_חייל, initialsMap)}
                         </div>
                         {formatUnitLabel(r.מזהה_חייל) && (
                           <div className="mt-0.5 text-[11px] text-[#64748B]">
@@ -353,7 +356,7 @@ export function CommanderView({
                     <tr key={t.מזהה_חייל} className="hover:bg-[#F8FAFC]">
                       <td className="py-3 pl-3 pr-2">
                         <div className="font-mono text-sm font-semibold text-[#0F172A] tabular-nums">
-                          {t.מזהה_חייל}
+                          {formatIdWithInitials(t.מזהה_חייל, initialsMap)}
                         </div>
                         {formatUnitLabel(t.מזהה_חייל) && (
                           <div className="mt-0.5 text-[11px] text-[#64748B]">

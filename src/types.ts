@@ -59,6 +59,8 @@ export interface DashboardData {
   tracking: TrackingRecord[];
   blockedDuties: BlockedDutyRecord[];
   slots?: AvailabilitySlot[];
+  initials?: string;
+  initialsMap?: Record<string, string>;
 }
 
 export interface AuthSession {
@@ -66,6 +68,7 @@ export interface AuthSession {
   pin: string;
   role: UserRole;
   unitCode?: string;
+  initials?: string;
   data: DashboardData;
   mode: BackendMode;
 }
@@ -97,6 +100,7 @@ export interface DemoAccount {
   unitCode: string;
   label: string;
   scopeNote: string;
+  initials?: string;
 }
 
 export interface ManagedUser {
@@ -106,8 +110,21 @@ export interface ManagedUser {
   unitCode: string; // "ALL", "1", "12", "121", etc.
   label: string;
   active: boolean;
+  initials?: string;
   isProtected?: boolean;
   updatedAt?: string;
+}
+
+export type UnitSoldierResetAction = 'delete' | 'disable' | 'reset_pins';
+
+export interface UnitResetResult {
+  unitCode: string;
+  deletedRequests: number;
+  deletedTracking: number;
+  releasedSlots: number;
+  affectedUsers: number;
+  protectedSkipped: number;
+  soldierAction: UnitSoldierResetAction;
 }
 
 export interface BackupSettings {

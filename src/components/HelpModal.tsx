@@ -11,6 +11,7 @@ import {
 import { getTopicsForAudience, HelpTopic, HelpTopicId } from '../data/helpTopics';
 import { useViewport } from '../hooks/useViewport';
 import { useHelp } from './HelpContext';
+import { IdMappingReference } from './IdMappingReference';
 import { MobileThumb } from './MobileThumb';
 import { TrainingDeckModal } from './TrainingDeckModal';
 
@@ -348,6 +349,12 @@ export function HelpModal() {
                     </span>
                   </div>
                 </div>
+
+                {selectedTopic.id === 'id-mapping-policy' && (
+                  <div className="sm:col-span-12">
+                    <IdMappingReference />
+                  </div>
+                )}
               </div>
             )}
           </div>

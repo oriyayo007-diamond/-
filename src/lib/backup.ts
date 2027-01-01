@@ -10,7 +10,7 @@ import {
   WebhookEvent,
 } from '../types';
 import { downloadTextFile, formatHebrewDateTime } from './dateUtils';
-import { parseUnitId } from './unitUtils';
+import { matchesUnitScopeCode, parseUnitId } from './unitUtils';
 import { isAllowedScriptUrl, isSafeEmail, sanitizeCsvCell } from './security';
 
 const BACKUP_SETTINGS_KEY = 'hofel_backup_settings_v1';
@@ -179,7 +179,7 @@ export function snapshotToCsv(snapshot: BackupSnapshot): string {
   snapshot.data.users.forEach((usr) => {
     rows.push([
       'משתמש',
-      usr.userId,
+      usr.initials ? `${usr.userId} (${usr.initials})` : usr.userId,
       '',
       '',
       '',
@@ -193,6 +193,170 @@ export function snapshotToCsv(snapshot: BackupSnapshot): string {
     headers.join(','),
     ...rows.map((r) => r.map((c) => `"${sanitizeCsvCell(c)}"`).join(',')),
   ].join('\n');
+}
+
+export async function createUnitArchiveSnapshot(payload: {
+  unitCode: string;
+  createdBy: string;
+  users: ManagedUser[];
+  requests: RequestRecord[];
+  tracking: TrackingRecord[];
+  slots: AvailabilitySlot[];
+}): Promise<BackupSnapshot> {
+  const cleanUnit = payload.unitCode.trim().toUpperCase();
+  if (!cleanUnit || cleanUnit === 'ALL') {
+    throw new Error('לא ניתן להפיק ארכיון למסגרת כללית (ALL). יש לבחור מסגרת ספציפית.');
+  }
+
+  const scopedUsers = payload.users
+    .filter((u) => {
+      if (u.isProtected || u.role === 'אדמין') return false;
+      return (
+        matchesUnitScopeCode(u.unitCode, cleanUnit) ||
+        matchesUnitScopeCode(u.userId, cleanUnit)
+      );
+    })
+    .map((u) => ({ ...u, pin: '[REDACTED]' }));
+
+  const scopedRequests = payload.requests.filter((r) =>
+    matchesUnitScopeCode(r.מזהה_חייל, cleanUnit)
+  );
+  const scopedTracking = payload.tracking.filter((t) =>
+    matchesUnitScopeCode(t.מזהה_חייל, cleanUnit)
+  );
+  const scopedSlots = payload.slots.filter(
+    (s) => s.status === 'משובץ' && matchesUnitScopeCode(s.assignedSoldierId, cleanUnit)
+  );
+
+  const data = {
+    users: scopedUsers,
+    requests: scopedRequests,
+    tracking: scopedTracking,
+    slots: scopedSlots,
+    webhookLog: [],
+  };
+
+  const checksumSha256 = await sha256Hex(JSON.stringify(data));
+
+  return {
+    version: `unit-archive-1.0:${cleanUnit}`,
+    createdAt: new Date().toISOString(),
+    createdBy: payload.createdBy,
+    trigger: 'manual',
+    checksumSha256,
+    includesPins: false,
+    counts: {
+      users: scopedUsers.length,
+      requests: scopedRequests.length,
+      tracking: scopedTracking.length,
+      slots: scopedSlots.length,
+      webhookLog: 0,
+    },
+    data,
+  };
+}
+
+export function unitArchiveToCsv(snapshot: BackupSnapshot, unitCode: string): string {
+  const initialsById = new Map<string, string>();
+  snapshot.data.users.forEach((u) => {
+    if (u.initials) initialsById.set(u.userId.toUpperCase(), u.initials);
+  });
+
+  const headers = [
+    'מסגרת_ארכיון',
+    'סוג_רשומה',
+    'מזהה',
+    'ראשי_תיבות',
+    'תאריך_או_מועד',
+    'סטטוס_או_סוג',
+    'סלוט_משובץ',
+    'פירוט_מנהלתי',
+  ];
+
+  const rows: string[][] = [];
+
+  snapshot.data.requests.forEach((r) => {
+    rows.push([
+      unitCode,
+      'בקשה',
+      `${r.מזהה_בקשה} / ${r.מזהה_חייל}`,
+      initialsById.get(r.מזהה_חייל.toUpperCase()) || '',
+      formatHebrewDateTime(r.תאריך_בקשה),
+      `${r.סוג_בקשה} · ${r.סטטוס_אישור_מפקד}`,
+      r.מזהה_סלוט_משובץ || '',
+      (r.אילוצי_זמינות || '').replace(/[\r\n,]/g, ' '),
+    ]);
+  });
+
+  snapshot.data.tracking.forEach((t) => {
+    rows.push([
+      unitCode,
+      'מעקב',
+      t.מזהה_חייל,
+      initialsById.get(t.מזהה_חייל.toUpperCase()) || '',
+      t.מועד_תור_קבוע
+        ? formatHebrewDateTime(t.מועד_תור_קבוע)
+        : t.יעד_גג_14_יום
+        ? `יעד 14 יום: ${formatHebrewDateTime(t.יעד_גג_14_יום)}`
+        : '',
+      `${t.סטטוס_טיפול} · ${t.דרגת_דחיפות}`,
+      '',
+      (t.הערה_מנהלתית || '').replace(/[\r\n,]/g, ' '),
+    ]);
+  });
+
+  snapshot.data.slots.forEach((s) => {
+    const sid = s.assignedSoldierId || '';
+    rows.push([
+      unitCode,
+      'שיבוץ_סלוט',
+      sid || s.id,
+      initialsById.get(sid.toUpperCase()) || '',
+      `${s.date} ${s.startTime}-${s.endTime}`,
+      s.status,
+      s.id,
+      s.assignedReqId || '',
+    ]);
+  });
+
+  snapshot.data.users.forEach((usr) => {
+    rows.push([
+      unitCode,
+      'משתמש',
+      usr.userId,
+      usr.initials || '',
+      usr.unitCode,
+      `${usr.role} · ${usr.active ? 'פעיל' : 'מושבת'}`,
+      '',
+      usr.label.replace(/[\r\n,]/g, ' '),
+    ]);
+  });
+
+  return (
+    '\uFEFF' +
+    [
+      headers.map((h) => `"${sanitizeCsvCell(h)}"`).join(','),
+      ...rows.map((r) => r.map((c) => `"${sanitizeCsvCell(c)}"`).join(',')),
+    ].join('\n')
+  );
+}
+
+export function downloadUnitArchive(snapshot: BackupSnapshot, unitCode: string): {
+  jsonName: string;
+  csvName: string;
+} {
+  const safeUnit = unitCode.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+  const dateTag = snapshot.createdAt.slice(0, 10);
+  const baseName = `archive_unit_${safeUnit}_${dateTag}`;
+  const jsonName = `${baseName}.json`;
+  const csvName = `${baseName}.csv`;
+
+  downloadTextFile(jsonName, JSON.stringify(snapshot, null, 2), 'application/json;charset=utf-8');
+  window.setTimeout(() => {
+    downloadTextFile(csvName, unitArchiveToCsv(snapshot, safeUnit), 'text/csv;charset=utf-8');
+  }, 250);
+
+  return { jsonName, csvName };
 }
 
 export function downloadBackupDuplicates(snapshot: BackupSnapshot): void {

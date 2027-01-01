@@ -13,6 +13,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { IdMappingReference } from './IdMappingReference';
 import { MobileThumb } from './MobileThumb';
 import { HelpTopicId } from '../data/helpTopics';
 
@@ -28,6 +29,7 @@ const SLIDE_TITLES = [
   'רעיון ויתרונות',
   'ביטחון שדה (בלמ״ס)',
   'מבנה המזהה והרשאות',
+  'לוח התאמה (בלמ״ס)',
   'זרימת עבודה ומסכים',
   'פעולות בסיסיות',
   'יומן, שיתוף וסנכרון',
@@ -360,8 +362,24 @@ export function TrainingDeckModal({
             </div>
           )}
 
-          {/* SLIDE 5: Workflow & Screen Structure */}
+          {/* SLIDE 5: ID Mapping Table & Unclassified Separation */}
           {slide === 4 && (
+            <div className="mx-auto max-w-5xl space-y-4">
+              <div>
+                <h2 className="text-xl font-bold text-[#0F172A] sm:text-2xl">
+                  ניהול רשימת חיילים ולוח התאמה (הפרדה מלאה)
+                </h2>
+                <p className="mt-1 text-sm text-[#475569]">
+                  שמות מלאים, מ״א וטלפונים נשמרים <strong className="text-[#0F172A]">במחשב הסגור בלבד</strong>.
+                  מספר של חייל שעזב נשאר ריק ואינו מועבר לאחר, ובסיום קורס מפיקים ארכיון ומאפסים מסגרת.
+                </p>
+              </div>
+              <IdMappingReference compact />
+            </div>
+          )}
+
+          {/* SLIDE 6: Workflow & Screen Structure */}
+          {slide === 5 && (
             <div className="mx-auto max-w-4xl space-y-5">
               <div>
                 <h2 className="text-xl font-bold text-[#0F172A] sm:text-2xl">
@@ -436,8 +454,8 @@ export function TrainingDeckModal({
             </div>
           )}
 
-          {/* SLIDE 6: Basic Actions */}
-          {slide === 5 && (
+          {/* SLIDE 7: Basic Actions */}
+          {slide === 6 && (
             <div className="mx-auto max-w-4xl space-y-4">
               <div>
                 <h2 className="text-xl font-bold text-[#0F172A] sm:text-2xl">
@@ -509,8 +527,8 @@ export function TrainingDeckModal({
             </div>
           )}
 
-          {/* SLIDE 7: Calendar, Urgency Colors, Sharing & Auto-Sync */}
-          {slide === 6 && (
+          {/* SLIDE 8: Calendar, Urgency Colors, Sharing & Auto-Sync */}
+          {slide === 7 && (
             <div className="mx-auto max-w-4xl space-y-4">
               <div>
                 <h2 className="text-xl font-bold text-[#0F172A] sm:text-2xl">
@@ -556,8 +574,8 @@ export function TrainingDeckModal({
             </div>
           )}
 
-          {/* SLIDE 8: Help Everywhere */}
-          {slide === 7 && (
+          {/* SLIDE 9: Help Everywhere */}
+          {slide === 8 && (
             <div className="mx-auto max-w-4xl space-y-5">
               <div>
                 <h2 className="text-xl font-bold text-[#0F172A] sm:text-2xl">

@@ -11,22 +11,31 @@ import {
   Trash2,
 } from 'lucide-react';
 import {
+  AvailabilitySlot,
   BackendConfig,
   BackupHistoryEntry,
   BackupSettings,
   BackupSnapshot,
   ManagedUser,
+  RequestRecord,
+  TrackingRecord,
+  UnitResetResult,
+  UnitSoldierResetAction,
   UserRole,
 } from '../types';
 import { roleLabel } from '../lib/dateUtils';
 import { BATTALIONS, COMPANIES, PLATOONS, buildUnitCode } from '../lib/unitUtils';
-import { generateSecurePin } from '../lib/security';
+import { generateSecurePin, isValidInitials, sanitizeInitials } from '../lib/security';
 import { BackupSection } from './BackupSection';
 import { SecurityLogSection } from './SecurityLogSection';
 import { InfoTrigger } from './HelpContext';
 
 interface AdminViewProps {
+  adminId: string;
   users: ManagedUser[];
+  requests: RequestRecord[];
+  tracking: TrackingRecord[];
+  slots: AvailabilitySlot[];
   loading: boolean;
   onSetPin: (targetUserId: string, newPin: string) => Promise<void>;
   onUpsertUser: (payload: {
@@ -35,9 +44,15 @@ interface AdminViewProps {
     unitCode: string;
     label: string;
     active: boolean;
+    initials?: string;
     newPin?: string;
   }) => Promise<void>;
   onDeleteUser: (targetUserId: string) => Promise<void>;
+  onResetUnitData: (payload: {
+    unitCode: string;
+    confirmUnitCode: string;
+    soldierAction: UnitSoldierResetAction;
+  }) => Promise<UnitResetResult>;
   backupSettings: BackupSettings;
   backupHistory: BackupHistoryEntry[];
   backendConfig: BackendConfig;
@@ -55,11 +70,16 @@ function generateRandomPin(): string {
 }
 
 export function AdminView({
+  adminId,
   users,
+  requests,
+  tracking,
+  slots,
   loading,
   onSetPin,
   onUpsertUser,
   onDeleteUser,
+  onResetUnitData,
   backupSettings,
   backupHistory,
   backendConfig,
@@ -73,12 +93,15 @@ export function AdminView({
   const [roleFilter, setRoleFilter] = useState<RoleFilter>('all');
   const [revealedPins, setRevealedPins] = useState<Record<string, boolean>>({});
   const [draftPins, setDraftPins] = useState<Record<string, string>>({});
+  const [draftInitials, setDraftInitials] = useState<Record<string, string>>({});
   const [savingId, setSavingId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   // Add new user form
   const [newId, setNewId] = useState('');
   const [newLabel, setNewLabel] = useState('');
+  const [newInitials, setNewInitials] = useState('');
+  const [newInitialsError, setNewInitialsError] = useState('');
   const [newRole, setNewRole] = useState<UserRole>('חופל');
   const [newG, setNewG] = useState('');
   const [newP, setNewP] = useState('');
@@ -113,7 +136,8 @@ export function AdminView({
         q
           ? u.userId.toLowerCase().includes(q) ||
             u.label.toLowerCase().includes(q) ||
-            u.unitCode.toLowerCase().includes(q)
+            u.unitCode.toLowerCase().includes(q) ||
+            (u.initials || '').toLowerCase().includes(q)
           : true
       );
   }, [users, roleFilter, search]);
@@ -176,9 +200,39 @@ export function AdminView({
     }
   }
 
+  async function handleSaveInitials(user: ManagedUser) {
+    const raw = draftInitials[user.userId] ?? user.initials ?? '';
+    const cleaned = sanitizeInitials(raw);
+    if (!isValidInitials(cleaned)) return;
+    setSavingId(user.userId);
+    try {
+      await onUpsertUser({
+        targetUserId: user.userId,
+        role: user.role,
+        unitCode: user.unitCode,
+        label: user.label,
+        active: user.active,
+        initials: cleaned,
+      });
+      setDraftInitials((prev) => {
+        const copy = { ...prev };
+        delete copy[user.userId];
+        return copy;
+      });
+    } finally {
+      setSavingId(null);
+    }
+  }
+
   async function handleCreateUser(e: FormEvent) {
     e.preventDefault();
+    setNewInitialsError('');
     if (!newId.trim() || newPin.trim().length < 4) return;
+    const cleanedInit = sanitizeInitials(newInitials);
+    if (!isValidInitials(cleanedInit)) {
+      setNewInitialsError('עד 5 תווים בלבד: אותיות, נקודה או גרשיים (למשל י.כ).');
+      return;
+    }
     const computedScope = newG
       ? buildUnitCode(Number(newG), newP ? Number(newP) : '', newM ? Number(newM) : '')
       : 'ALL';
@@ -190,10 +244,12 @@ export function AdminView({
         unitCode: computedScope || 'ALL',
         label: newLabel.trim() || newId.trim(),
         active: true,
+        initials: cleanedInit,
         newPin: newPin.trim(),
       });
       setNewId('');
       setNewLabel('');
+      setNewInitials('');
       setNewPin('');
       setNewG('');
       setNewP('');
@@ -246,6 +302,11 @@ export function AdminView({
         <SecurityLogSection />
       ) : subTab === 'backup' ? (
         <BackupSection
+          adminId={adminId}
+          users={users}
+          requests={requests}
+          tracking={tracking}
+          slots={slots}
           settings={backupSettings}
           history={backupHistory}
           backendConfig={backendConfig}
@@ -253,6 +314,7 @@ export function AdminView({
           onSaveSettings={onSaveBackupSettings}
           onRunBackupNow={onRunBackupNow}
           onRestoreSnapshot={onRestoreSnapshot}
+          onResetUnitData={onResetUnitData}
         />
       ) : (
         <>
@@ -300,7 +362,7 @@ export function AdminView({
         </div>
 
         <form onSubmit={handleCreateUser} className="space-y-4">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
             <div>
               <label htmlFor="newUserId" className="mb-1 block text-xs font-medium text-[#0F172A]">
                 מזהה משתמש
@@ -327,6 +389,28 @@ export function AdminView({
                 placeholder="לדוגמה: חופ״ל גדוד 1, פלוגה 2"
                 className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm text-[#0F172A]"
               />
+            </div>
+            <div>
+              <label htmlFor="newUserInitials" className="mb-1 block text-xs font-medium text-[#0F172A]">
+                ראשי תיבות (בקרה)
+              </label>
+              <input
+                id="newUserInitials"
+                type="text"
+                maxLength={5}
+                value={newInitials}
+                onChange={(e) => {
+                  setNewInitials(e.target.value);
+                  if (newInitialsError) setNewInitialsError('');
+                }}
+                placeholder="י.כ"
+                className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm text-[#0F172A]"
+              />
+              {newInitialsError ? (
+                <p className="mt-1 text-[11px] text-[#B91C1C]">{newInitialsError}</p>
+              ) : (
+                <p className="mt-1 text-[10px] text-[#64748B]">אופציונלי · עד 5 תווים (ללא שם מלא)</p>
+              )}
             </div>
             <div>
               <label htmlFor="newUserRole" className="mb-1 block text-xs font-medium text-[#0F172A]">
@@ -520,10 +604,11 @@ export function AdminView({
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[900px] border-collapse text-right text-sm">
+          <table className="w-full min-w-[980px] border-collapse text-right text-sm">
             <thead>
               <tr className="border-b border-[#E2E8F0] text-xs font-medium text-[#64748B]">
                 <th className="py-2.5 pl-3 pr-2 font-medium">מזהה חשבון</th>
+                <th className="py-2.5 px-3 font-medium">ראשי תיבות</th>
                 <th className="py-2.5 px-3 font-medium">תפקיד</th>
                 <th className="py-2.5 px-3 font-medium">הרשאת מסגרת</th>
                 <th className="py-2.5 px-3 font-medium">PIN נוכחי</th>
@@ -536,6 +621,9 @@ export function AdminView({
               {filteredUsers.map((u) => {
                 const isRevealed = Boolean(revealedPins[u.userId]);
                 const draft = draftPins[u.userId] ?? '';
+                const hasInitDraft = Object.prototype.hasOwnProperty.call(draftInitials, u.userId);
+                const initVal = hasInitDraft ? draftInitials[u.userId] : u.initials || '';
+                const initValid = isValidInitials(initVal);
                 const isBusy = savingId === u.userId;
 
                 return (
@@ -543,8 +631,40 @@ export function AdminView({
                     <td className="py-3 pl-3 pr-2">
                       <div className="font-mono text-sm font-semibold text-[#0F172A]">
                         {u.userId}
+                        {u.initials && (
+                          <span className="mr-1.5 font-sans text-xs font-medium text-[#1B365D]">
+                            ({u.initials})
+                          </span>
+                        )}
                       </div>
                       <div className="mt-0.5 text-[11px] text-[#64748B]">{u.label}</div>
+                    </td>
+                    <td className="py-3 px-3">
+                      <div className="flex items-center gap-1">
+                        <input
+                          type="text"
+                          maxLength={5}
+                          value={initVal}
+                          onChange={(e) =>
+                            setDraftInitials((prev) => ({ ...prev, [u.userId]: e.target.value }))
+                          }
+                          placeholder="י.כ"
+                          aria-label={`ראשי תיבות עבור ${u.userId}`}
+                          className={`w-16 rounded-md border bg-white px-2 py-1 text-center text-xs text-[#0F172A] ${
+                            initValid ? 'border-[#CBD5E1]' : 'border-[#B91C1C]'
+                          }`}
+                        />
+                        {hasInitDraft && (
+                          <button
+                            type="button"
+                            disabled={isBusy || !initValid}
+                            onClick={() => void handleSaveInitials(u)}
+                            className="rounded-md border border-[#CBD5E1] bg-white px-2 py-1 text-[11px] font-semibold text-[#1B365D] hover:border-[#1B365D] disabled:opacity-40"
+                          >
+                            שמור
+                          </button>
+                        )}
+                      </div>
                     </td>
                     <td className="py-3 px-3 text-xs font-medium text-[#334155]">
                       {roleLabel(u.role)}

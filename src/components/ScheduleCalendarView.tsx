@@ -36,6 +36,7 @@ import {
   BATTALIONS,
   buildUnitCode,
   COMPANIES,
+  formatIdWithInitials,
   formatUnitLabel,
   parseUnitId,
   PLATOONS,
@@ -126,6 +127,7 @@ interface ScheduleCalendarViewProps {
   slots: AvailabilitySlot[];
   tracking: TrackingRecord[];
   requests?: RequestRecord[];
+  initialsMap?: Record<string, string>;
   infoTopicId: HelpTopicId;
   unitFilter?: UnitFilterValue;
   currentUserId?: string;
@@ -272,7 +274,10 @@ function parseUnitCodeToParts(unitCode?: string): {
   };
 }
 
-function calendarItemToExportable(item: CalendarItem): ExportableCalendarEvent {
+function calendarItemToExportable(
+  item: CalendarItem,
+  initialsMap?: Record<string, string>
+): ExportableCalendarEvent {
   if (item.kind === 'slot_free') {
     return {
       uid: `slot-free-${item.slot.id}`,
@@ -287,9 +292,12 @@ function calendarItemToExportable(item: CalendarItem): ExportableCalendarEvent {
   }
   if (item.kind === 'slot_assigned') {
     const unit = formatUnitLabel(item.slot.assignedSoldierId || '');
+    const idLabel = item.slot.assignedSoldierId
+      ? formatIdWithInitials(item.slot.assignedSoldierId, initialsMap)
+      : 'חייל';
     return {
       uid: `slot-assigned-${item.slot.id}`,
-      title: `תור חופ״ל משובץ · ${item.slot.assignedSoldierId || 'חייל'}`,
+      title: `תור חופ״ל משובץ · ${idLabel}`,
       date: item.dateKey,
       startTime: item.slot.startTime,
       endTime: item.slot.endTime,
@@ -306,9 +314,10 @@ function calendarItemToExportable(item: CalendarItem): ExportableCalendarEvent {
   }
   if (item.kind === 'appointment') {
     const unit = formatUnitLabel(item.record.מזהה_חייל);
+    const idLabel = formatIdWithInitials(item.record.מזהה_חייל, initialsMap);
     return {
       uid: `appt-${item.record.מזהה_חייל}-${item.dateKey}`,
-      title: `תור קבוע · ${item.record.מזהה_חייל}`,
+      title: `תור קבוע · ${idLabel}`,
       date: item.dateKey,
       startTime: item.timeLabel,
       endTime: addMinutesToHm(item.timeLabel, 30),
@@ -325,6 +334,9 @@ function calendarItemToExportable(item: CalendarItem): ExportableCalendarEvent {
   }
   if (item.kind === 'manual') {
     const unitLabel = formatManualUnitLabel(item.event.unitCode);
+    const assigneeLabel = item.event.assigneeId
+      ? formatIdWithInitials(item.event.assigneeId, initialsMap)
+      : '';
     return {
       uid: `manual-${item.event.id}`,
       title: item.event.title,
@@ -336,7 +348,7 @@ function calendarItemToExportable(item: CalendarItem): ExportableCalendarEvent {
       description: [
         `סוג: ${item.event.category}`,
         `שיוך ליחידה: ${unitLabel}`,
-        item.event.assigneeId ? `מזהה משויך: ${item.event.assigneeId}` : '',
+        assigneeLabel ? `מזהה משויך: ${assigneeLabel}` : '',
         item.event.note ? `הערה מנהלתית: ${item.event.note}` : '',
       ]
         .filter(Boolean)
@@ -344,9 +356,10 @@ function calendarItemToExportable(item: CalendarItem): ExportableCalendarEvent {
     };
   }
   const unit = formatUnitLabel(item.record.מזהה_חייל);
+  const idLabel = formatIdWithInitials(item.record.מזהה_חייל, initialsMap);
   return {
     uid: `deadline14-${item.record.מזהה_חייל}-${item.dateKey}`,
-    title: `יעד 14 יום · ${item.record.מזהה_חייל}`,
+    title: `יעד 14 יום · ${idLabel}`,
     date: item.dateKey,
     allDay: true,
     location: unit || 'חופ״ל',
@@ -362,6 +375,7 @@ export function ScheduleCalendarView({
   slots,
   tracking,
   requests = [],
+  initialsMap,
   infoTopicId,
   unitFilter,
   currentUserId,
@@ -565,8 +579,8 @@ export function ScheduleCalendarView({
 
   const exportSourceItems = shareScope === 'period' ? periodItems : allFilteredItems;
   const exportableEvents = useMemo(
-    () => exportSourceItems.map(calendarItemToExportable),
-    [exportSourceItems]
+    () => exportSourceItems.map((it) => calendarItemToExportable(it, initialsMap)),
+    [exportSourceItems, initialsMap]
   );
 
   const shareText = useMemo(
@@ -589,8 +603,8 @@ export function ScheduleCalendarView({
   }, []);
 
   const syncableEvents = useMemo(
-    () => allFilteredItems.map(calendarItemToExportable),
-    [allFilteredItems]
+    () => allFilteredItems.map((it) => calendarItemToExportable(it, initialsMap)),
+    [allFilteredItems, initialsMap]
   );
 
   const syncSignature = useMemo(
@@ -1539,7 +1553,7 @@ export function ScheduleCalendarView({
                   {items.length > 0 && (
                     <div className="mt-2 space-y-1.5 pr-1">
                       {items.map((item) => (
-                        <CompactCalendarRow key={item.key} item={item} />
+                        <CompactCalendarRow key={item.key} item={item} initialsMap={initialsMap} />
                       ))}
                     </div>
                   )}
@@ -1602,7 +1616,7 @@ export function ScheduleCalendarView({
                           onClick={() => openDay(day)}
                           className="block w-full text-right"
                         >
-                          <CompactCalendarRow item={item} />
+                          <CompactCalendarRow item={item} initialsMap={initialsMap} />
                         </button>
                       ))}
                     </div>
@@ -1673,7 +1687,7 @@ export function ScheduleCalendarView({
           ) : (
             <div className="divide-y divide-[#F1F5F9] rounded-lg border border-[#E2E8F0]">
               {activeDayItems.map((item) => {
-                const exportEv = calendarItemToExportable(item);
+                const exportEv = calendarItemToExportable(item, initialsMap);
                 const gcalUrl = buildGoogleCalendarAddUrl(exportEv);
 
                 if (item.kind === 'slot_free') {
@@ -1748,7 +1762,11 @@ export function ScheduleCalendarView({
                         <div className="min-w-0">
                           <p className="text-sm font-medium text-[#0F172A]">
                             סלוט משובץ ·{' '}
-                            <span className="font-mono">{item.slot.assignedSoldierId || '—'}</span>
+                            <span className="font-mono">
+                              {item.slot.assignedSoldierId
+                                ? formatIdWithInitials(item.slot.assignedSoldierId, initialsMap)
+                                : '—'}
+                            </span>
                             <span className={`mr-2 text-[11px] font-semibold ${pal.badgeText}`}>
                               · {pal.label}
                             </span>
@@ -1803,7 +1821,9 @@ export function ScheduleCalendarView({
                             <span className="mx-1.5 text-[#CBD5E1]" aria-hidden="true">
                               ·
                             </span>
-                            <span className="font-mono">{item.record.מזהה_חייל}</span>
+                            <span className="font-mono">
+                              {formatIdWithInitials(item.record.מזהה_חייל, initialsMap)}
+                            </span>
                             <span className={`mr-2 text-[11px] font-semibold ${pal.badgeText}`}>
                               · {pal.label}
                             </span>
@@ -1891,7 +1911,10 @@ export function ScheduleCalendarView({
                             {item.event.assigneeId ? (
                               <>
                                 {' '}
-                                · <span className="font-mono">{item.event.assigneeId}</span>
+                                ·{' '}
+                                <span className="font-mono">
+                                  {formatIdWithInitials(item.event.assigneeId, initialsMap)}
+                                </span>
                               </>
                             ) : null}
                             {item.event.note ? ` · ${item.event.note}` : ''}
@@ -1973,7 +1996,9 @@ export function ScheduleCalendarView({
                       </span>
                       <div className="min-w-0">
                         <p className="text-sm font-medium text-[#0F172A]">
-                          <span className="font-mono">{item.record.מזהה_חייל}</span>
+                          <span className="font-mono">
+                            {formatIdWithInitials(item.record.מזהה_חייל, initialsMap)}
+                          </span>
                           <span className="mx-1.5 text-[#CBD5E1]" aria-hidden="true">
                             ·
                           </span>
@@ -2010,7 +2035,13 @@ export function ScheduleCalendarView({
   );
 }
 
-function CompactCalendarRow({ item }: { item: CalendarItem }) {
+function CompactCalendarRow({
+  item,
+  initialsMap,
+}: {
+  item: CalendarItem;
+  initialsMap?: Record<string, string>;
+}) {
   const pastCls = item.isPast ? PAST_COMPACT_CLASS : '';
 
   if (item.kind === 'slot_free') {
@@ -2030,7 +2061,11 @@ function CompactCalendarRow({ item }: { item: CalendarItem }) {
         className={`rounded border-r-2 px-1.5 py-1 text-[10px] leading-tight ${pal.compact} ${pastCls}`}
       >
         <div className="font-mono font-semibold tabular-nums">{item.slot.startTime}</div>
-        <div className="truncate font-mono">{item.slot.assignedSoldierId || 'משובץ'}</div>
+        <div className="truncate font-mono">
+          {item.slot.assignedSoldierId
+            ? formatIdWithInitials(item.slot.assignedSoldierId, initialsMap)
+            : 'משובץ'}
+        </div>
       </div>
     );
   }
@@ -2044,7 +2079,9 @@ function CompactCalendarRow({ item }: { item: CalendarItem }) {
           <Lock className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
           <span>{item.timeLabel}</span>
         </div>
-        <div className="truncate font-mono">קבוע · {item.record.מזהה_חייל}</div>
+        <div className="truncate font-mono">
+          קבוע · {formatIdWithInitials(item.record.מזהה_חייל, initialsMap)}
+        </div>
       </div>
     );
   }
@@ -2072,7 +2109,9 @@ function CompactCalendarRow({ item }: { item: CalendarItem }) {
       className={`rounded border-r-2 px-1.5 py-1 text-[10px] leading-tight ${pal.compact} ${pastCls}`}
     >
       <div className="font-semibold">יעד 14 יום</div>
-      <div className="truncate font-mono">{item.record.מזהה_חייל}</div>
+      <div className="truncate font-mono">
+        {formatIdWithInitials(item.record.מזהה_חייל, initialsMap)}
+      </div>
     </div>
   );
 }

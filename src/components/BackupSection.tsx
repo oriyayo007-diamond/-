@@ -9,10 +9,16 @@ import {
   Upload,
 } from 'lucide-react';
 import {
+  AvailabilitySlot,
   BackendConfig,
   BackupHistoryEntry,
   BackupSettings,
   BackupSnapshot,
+  ManagedUser,
+  RequestRecord,
+  TrackingRecord,
+  UnitResetResult,
+  UnitSoldierResetAction,
 } from '../types';
 import {
   buildMailtoBackupUrl,
@@ -22,8 +28,14 @@ import {
 import { formatHebrewDateTime } from '../lib/dateUtils';
 import { logSecurityEvent, verifyBackupSnapshot } from '../lib/security';
 import { InfoTrigger } from './HelpContext';
+import { UnitResetSection } from './UnitResetSection';
 
 interface BackupSectionProps {
+  adminId: string;
+  users: ManagedUser[];
+  requests: RequestRecord[];
+  tracking: TrackingRecord[];
+  slots: AvailabilitySlot[];
   settings: BackupSettings;
   history: BackupHistoryEntry[];
   backendConfig: BackendConfig;
@@ -31,11 +43,21 @@ interface BackupSectionProps {
   onSaveSettings: (next: BackupSettings) => void;
   onRunBackupNow: (downloadFiles: boolean) => Promise<void>;
   onRestoreSnapshot: (snapshot: BackupSnapshot) => Promise<void>;
+  onResetUnitData: (payload: {
+    unitCode: string;
+    confirmUnitCode: string;
+    soldierAction: UnitSoldierResetAction;
+  }) => Promise<UnitResetResult>;
 }
 
 const HOURS = Array.from({ length: 24 }, (_, i) => i);
 
 export function BackupSection({
+  adminId,
+  users,
+  requests,
+  tracking,
+  slots,
   settings,
   history,
   backendConfig,
@@ -43,6 +65,7 @@ export function BackupSection({
   onSaveSettings,
   onRunBackupNow,
   onRestoreSnapshot,
+  onResetUnitData,
 }: BackupSectionProps) {
   const [draft, setDraft] = useState<BackupSettings>(settings);
   const [emailError, setEmailError] = useState('');
@@ -350,6 +373,15 @@ export function BackupSection({
           </table>
         </div>
       </section>
+
+      <UnitResetSection
+        adminId={adminId}
+        users={users}
+        requests={requests}
+        tracking={tracking}
+        slots={slots}
+        onResetUnitData={onResetUnitData}
+      />
     </div>
   );
 }

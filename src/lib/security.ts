@@ -17,7 +17,9 @@ export type SecurityEventType =
   | 'BACKUP_TAMPER_BLOCKED'
   | 'SCRIPT_URL_CHANGED'
   | 'INVALID_INPUT_BLOCKED'
-  | 'LOCAL_RESET';
+  | 'LOCAL_RESET'
+  | 'UNIT_ARCHIVED'
+  | 'UNIT_RESET';
 
 export interface SecurityLogEntry {
   id: string;
@@ -72,6 +74,31 @@ export function isSafeIdentifier(value: string): boolean {
   const key = value.trim().toLowerCase();
   if (!key || key.length > 64) return false;
   return !FORBIDDEN_KEYS.has(key);
+}
+
+const INITIALS_REGEX = /^[\u0590-\u05FFA-Za-z."'׳״]{0,5}$/;
+
+/**
+ * Trims and normalizes optional short initials (control label only, e.g. "י.כ").
+ * Strictly caps length at 5 characters to prevent full-name storage in unclassified system.
+ */
+export function sanitizeInitials(raw: unknown): string {
+  const cleaned = String(raw ?? '')
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u001F\u007F\s]+/g, '')
+    .trim();
+  return cleaned;
+}
+
+/**
+ * Validates optional initials: empty string is allowed; non-empty must be 1–5 chars
+ * containing only Hebrew/English letters, dot, or apostrophe/geresh/gershayim.
+ */
+export function isValidInitials(raw: unknown): boolean {
+  const cleaned = sanitizeInitials(raw);
+  if (!cleaned) return true;
+  if (cleaned.length > 5) return false;
+  return INITIALS_REGEX.test(cleaned);
 }
 
 /**

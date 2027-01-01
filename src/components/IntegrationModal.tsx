@@ -85,6 +85,7 @@ export function IntegrationModal({
   const [showPin, setShowPin] = useState(false);
   const [unlockError, setUnlockError] = useState('');
   const [failedAttempts, setFailedAttempts] = useState(0);
+  const [lockedUntil, setLockedUntil] = useState(0);
 
   const [tab, setTab] = useState<ModalTab>('connection');
   const [mode, setMode] = useState<'local' | 'live'>(config.mode);
@@ -96,20 +97,38 @@ export function IntegrationModal({
   function handleUnlock(e: FormEvent) {
     e.preventDefault();
     setUnlockError('');
+    if (lockedUntil > Date.now()) {
+      const secs = Math.ceil((lockedUntil - Date.now()) / 1000);
+      setUnlockError(`יותר מדי ניסיונות כושלים. נסה שוב בעוד ${secs} שניות.`);
+      return;
+    }
     const candidate = unlockInput.trim();
     if (!candidate || !constantTimeEqual(candidate, requiredPin.trim())) {
       const nextFails = failedAttempts + 1;
       setFailedAttempts(nextFails);
       setUnlockInput('');
+      if (nextFails >= 5) {
+        setLockedUntil(Date.now() + 60 * 1000);
+        logSecurityEvent(
+          'LOGIN_LOCKED',
+          adminId,
+          'נעילת פתיחת חיבור שרת ו-Webhook ל-60 שניות לאחר 5 כשלים',
+          'critical'
+        );
+        setUnlockError('יותר מדי ניסיונות כושלים. הגישה ננעלה ל-60 שניות.');
+        return;
+      }
       logSecurityEvent(
         'ACCESS_DENIED',
         adminId,
-        'ניסיון כושל לפתיחת נעילת חיבור שרת ו-Webhook',
+        `ניסיון כושל לפתיחת נעילת חיבור שרת ו-Webhook (${nextFails}/5)`,
         nextFails >= 3 ? 'critical' : 'warning'
       );
       setUnlockError('סיסמת הכניסה שגויה.');
       return;
     }
+    setFailedAttempts(0);
+    setLockedUntil(0);
     setUnlockInput('');
     setUnlocked(true);
   }

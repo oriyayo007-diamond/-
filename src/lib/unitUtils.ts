@@ -250,3 +250,37 @@ export function commanderIdForSoldier(soldierId: string): string {
   }
   return `${parsed.battalion}H`;
 }
+
+/**
+ * Looks up optional initials for a soldier/user ID (case-insensitive) and returns
+ * a compact control label, e.g. "121-04 · י.כ". Returns the raw ID if no initials exist.
+ */
+export function formatIdWithInitials(
+  id?: string | null,
+  initialsMap?: Record<string, string>,
+  sep = ' · '
+): string {
+  const cleanId = String(id || '').trim();
+  if (!cleanId) return '';
+  if (!initialsMap) return cleanId;
+  const init = initialsMap[cleanId.toUpperCase()] || initialsMap[cleanId];
+  return init ? `${cleanId}${sep}${init}` : cleanId;
+}
+
+/**
+ * Checks whether a soldier/user ID or unitCode belongs strictly to targetUnitCode's hierarchy.
+ * E.g. target "12" matches "12", "121", "12-01", "121-04", "121MM", "12H",
+ * but NEVER matches "ALL", "1", "11", or "22".
+ */
+export function matchesUnitScopeCode(candidate?: string | null, targetUnitCode?: string | null): boolean {
+  const target = parseUnitId(targetUnitCode);
+  if (!target.isValid || !target.unitPrefix) return false;
+  if (String(targetUnitCode || '').trim().toUpperCase() === 'ALL') return false;
+
+  const rawCand = String(candidate || '').trim();
+  if (!rawCand || rawCand.toUpperCase() === 'ALL') return false;
+  const cand = parseUnitId(rawCand);
+  if (!cand.isValid || !cand.unitPrefix) return false;
+
+  return cand.unitPrefix === target.unitPrefix || cand.unitPrefix.startsWith(target.unitPrefix);
+}

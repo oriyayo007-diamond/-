@@ -12,6 +12,8 @@ import {
   RequestType,
   TrackingRecord,
   TreatmentStatus,
+  UnitResetResult,
+  UnitSoldierResetAction,
   UrgencyLevel,
   UserRole,
   WebhookEvent,
@@ -20,19 +22,23 @@ import { computeDeadlines, formatHebrewDateTime } from './dateUtils';
 import {
   commanderIdForSoldier,
   isWithinCommanderScope,
+  matchesUnitScopeCode,
   parseUnitId,
 } from './unitUtils';
 import {
   checkLoginLockout,
   clearLoginFailures,
+  generateSecurePin,
   isAllowedScriptUrl,
   isSafeIdentifier,
   isValidDateYMD,
+  isValidInitials,
   isValidRole,
   isValidTimeHM,
   logSecurityEvent,
   recordFailedLogin,
   sanitizeCsvCell,
+  sanitizeInitials,
   sanitizePlainText,
 } from './security';
 
@@ -75,6 +81,7 @@ export const DEMO_ACCOUNTS: DemoAccount[] = [
     unitCode: '12',
     label: 'חופ״ל · גדוד 1, פלוגה 2',
     scopeNote: 'קוד תפקיד H (חופ״ל)',
+    initials: 'ד.ל',
   },
   {
     userId: '12MP',
@@ -83,6 +90,7 @@ export const DEMO_ACCOUNTS: DemoAccount[] = [
     unitCode: '12',
     label: 'מ״פ · גדוד 1, פלוגה 2',
     scopeNote: 'קוד תפקיד MP (כל המחלקות בפלוגה)',
+    initials: 'א.מ',
   },
   {
     userId: '121MM',
@@ -91,6 +99,7 @@ export const DEMO_ACCOUNTS: DemoAccount[] = [
     unitCode: '121',
     label: 'מ״מ · גדוד 1, פלוגה 2, מחלקה 1',
     scopeNote: 'קוד תפקיד MM (מחלקה 1)',
+    initials: 'נ.ש',
   },
   {
     userId: '121C',
@@ -99,6 +108,7 @@ export const DEMO_ACCOUNTS: DemoAccount[] = [
     unitCode: '121',
     label: 'מפקד כיתה · גדוד 1, פלוגה 2, מחלקה 1',
     scopeNote: 'קוד תפקיד C (כיתה/מחלקה 1)',
+    initials: 'ר.ב',
   },
   {
     userId: '12T',
@@ -107,6 +117,7 @@ export const DEMO_ACCOUNTS: DemoAccount[] = [
     unitCode: '12',
     label: 'משק תורנויות · גדוד 1, פלוגה 2',
     scopeNote: 'קוד תפקיד T (חסימות זמן בלבד)',
+    initials: 'ת.ג',
   },
   {
     userId: '121-04',
@@ -115,6 +126,7 @@ export const DEMO_ACCOUNTS: DemoAccount[] = [
     unitCode: '121',
     label: 'חייל · 121-04',
     scopeNote: 'גדוד 1, פלוגה 2, מחלקה 1 (הגשה וצפייה אישית)',
+    initials: 'י.כ',
   },
 ];
 
@@ -160,6 +172,7 @@ function createInitialUsers(): ManagedUser[] {
       role: 'חופל',
       unitCode: '12',
       label: 'חופ״ל גדוד 1, פלוגה 2',
+      initials: 'ד.ל',
       active: true,
       updatedAt: now,
     },
@@ -178,6 +191,7 @@ function createInitialUsers(): ManagedUser[] {
       role: 'אחראי_תורנויות',
       unitCode: '12',
       label: 'משק תורנויות גדוד 1, פלוגה 2',
+      initials: 'ת.ג',
       active: true,
       updatedAt: now,
     },
@@ -187,6 +201,7 @@ function createInitialUsers(): ManagedUser[] {
       role: 'מפ',
       unitCode: '12',
       label: 'מ״פ גדוד 1, פלוגה 2',
+      initials: 'א.מ',
       active: true,
       updatedAt: now,
     },
@@ -196,6 +211,7 @@ function createInitialUsers(): ManagedUser[] {
       role: 'ממ',
       unitCode: '121',
       label: 'מ״מ גדוד 1, פלוגה 2, מחלקה 1',
+      initials: 'נ.ש',
       active: true,
       updatedAt: now,
     },
@@ -205,6 +221,7 @@ function createInitialUsers(): ManagedUser[] {
       role: 'מפקד_ישיר',
       unitCode: '121',
       label: 'מפקד כיתה גדוד 1, פלוגה 2, מחלקה 1',
+      initials: 'ר.ב',
       active: true,
       updatedAt: now,
     },
@@ -214,6 +231,7 @@ function createInitialUsers(): ManagedUser[] {
       role: 'חייל',
       unitCode: '121',
       label: 'חייל 121-04',
+      initials: 'י.כ',
       active: true,
       updatedAt: now,
     },
@@ -538,6 +556,15 @@ function findManagedUser(store: LocalStore, userId: string): ManagedUser | undef
   return store.users.find((u) => normalizeUserKey(u.userId) === key);
 }
 
+function constantTimeEqual(a: string, b: string): boolean {
+  const len = Math.max(a.length, b.length);
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < len; i += 1) {
+    diff |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
+  }
+  return diff === 0;
+}
+
 function resolveAccount(store: LocalStore, userId: string, pin: string): ManagedUser | null {
   const cleanPin = pin.trim();
   const managed = findManagedUser(store, userId);
@@ -546,7 +573,7 @@ function resolveAccount(store: LocalStore, userId: string, pin: string): Managed
     if (!managed.active) {
       throw new Error('חשבון זה הושבת על ידי האדמין.');
     }
-    if (managed.pin !== cleanPin) {
+    if (!constantTimeEqual(managed.pin, cleanPin)) {
       return null;
     }
     return managed;
@@ -622,7 +649,12 @@ function resolveAccount(store: LocalStore, userId: string, pin: string): Managed
 
 function assertAdmin(store: LocalStore, userId: string, pin: string): ManagedUser {
   const account = findManagedUser(store, userId);
-  if (!account || !account.active || account.pin !== pin.trim() || account.role !== 'אדמין') {
+  if (
+    !account ||
+    !account.active ||
+    !constantTimeEqual(account.pin, pin.trim()) ||
+    account.role !== 'אדמין'
+  ) {
     logSecurityEvent('ACCESS_DENIED', userId || 'unknown', 'ניסיון גישה לפעולת אדמין ללא הרשאה', 'critical');
     throw new Error('אין הרשאת אדמין (נדרש חשבון oriyayo007).');
   }
@@ -667,6 +699,23 @@ function nextSlotId(slots: AvailabilitySlot[]): string {
   return `SLT-${String(maxNum + 1).padStart(2, '0')}`;
 }
 
+function buildScopedInitialsMap(store: LocalStore, viewer: ManagedUser): Record<string, string> {
+  const map: Record<string, string> = {};
+  store.users.forEach((u) => {
+    if (!u.initials) return;
+    const cleanInit = sanitizeInitials(u.initials);
+    if (!cleanInit) return;
+    if (
+      viewer.role === 'אדמין' ||
+      normalizeUserKey(viewer.userId) === normalizeUserKey(u.userId) ||
+      isWithinCommanderScope(viewer.userId, u.userId, viewer.role, viewer.unitCode)
+    ) {
+      map[u.userId.trim().toUpperCase()] = cleanInit;
+    }
+  });
+  return map;
+}
+
 function localDispatch<T>(action: string, payload: Record<string, unknown>): T {
   const store = readLocalStore();
 
@@ -705,12 +754,16 @@ function localDispatch<T>(action: string, payload: Record<string, unknown>): T {
 
       clearLoginFailures(userId);
 
+      const initialsMap = buildScopedInitialsMap(store, account);
+
       if (account.role === 'אחראי_תורנויות') {
         const result: DashboardData = {
           role: account.role,
           requests: [],
           tracking: [],
           blockedDuties: buildBlockedDuties(store, account.userId, account.role, account.unitCode),
+          initials: account.initials || undefined,
+          initialsMap,
         };
         return result as T;
       }
@@ -722,19 +775,42 @@ function localDispatch<T>(action: string, payload: Record<string, unknown>): T {
         isWithinCommanderScope(account.userId, t.מזהה_חייל, account.role, account.unitCode)
       );
 
+      const canViewSlots =
+        account.role === 'אדמין' ||
+        account.role === 'חופל' ||
+        account.role === 'מפקד_ישיר' ||
+        account.role === 'ממ' ||
+        account.role === 'מפ';
+      const scopedSlots = canViewSlots
+        ? store.slots.map((slot) => {
+            if (
+              slot.status === 'משובץ' &&
+              slot.assignedSoldierId &&
+              !isWithinCommanderScope(
+                account.userId,
+                slot.assignedSoldierId,
+                account.role,
+                account.unitCode
+              )
+            ) {
+              return {
+                ...slot,
+                assignedReqId: undefined,
+                assignedSoldierId: undefined,
+              };
+            }
+            return slot;
+          })
+        : undefined;
+
       const result: DashboardData = {
         role: account.role,
         requests,
         tracking,
         blockedDuties: buildBlockedDuties(store, account.userId, account.role, account.unitCode),
-        slots:
-          account.role === 'אדמין' ||
-          account.role === 'חופל' ||
-          account.role === 'מפקד_ישיר' ||
-          account.role === 'ממ' ||
-          account.role === 'מפ'
-            ? store.slots
-            : undefined,
+        slots: scopedSlots,
+        initials: account.initials || undefined,
+        initialsMap,
       };
       return result as T;
     }
@@ -771,9 +847,16 @@ function localDispatch<T>(action: string, payload: Record<string, unknown>): T {
       const label = sanitizePlainText(payload.label || targetUserId, 80);
       const active = payload.active !== undefined ? Boolean(payload.active) : true;
       const pin = String(payload.newPin || '').trim();
+      const rawInitials = payload.initials;
+      const hasInitialsField = rawInitials !== undefined;
+      const initials = hasInitialsField ? sanitizeInitials(rawInitials) : '';
 
       if (!isSafeIdentifier(targetUserId)) throw new Error('מזהה המשתמש אינו תקין.');
       if (!isValidRole(role)) throw new Error('תפקיד המשתמש אינו תקין.');
+      if (hasInitialsField && !isValidInitials(rawInitials)) {
+        logSecurityEvent('INVALID_INPUT_BLOCKED', admin.userId, `נחסמו ראשי תיבות לא תקינים למשתמש ${targetUserId}`, 'warning');
+        throw new Error('ראשי תיבות מוגבלים לעד 5 תווים (אותיות עבריות/אנגליות, נקודה או גרשיים בלבד — ללא שם מלא).');
+      }
 
       const existing = findManagedUser(store, targetUserId);
       if (existing) {
@@ -787,6 +870,9 @@ function localDispatch<T>(action: string, payload: Record<string, unknown>): T {
         existing.unitCode = unitCode;
         existing.label = label;
         existing.active = active;
+        if (hasInitialsField) {
+          existing.initials = initials || undefined;
+        }
         if (pin) {
           if (pin.length < 4 || pin.length > 24) throw new Error('קוד PIN חייב להכיל בין 4 ל-24 תווים.');
           existing.pin = pin;
@@ -807,6 +893,7 @@ function localDispatch<T>(action: string, payload: Record<string, unknown>): T {
         unitCode,
         label,
         active,
+        initials: initials || undefined,
         updatedAt: new Date().toISOString(),
       };
       store.users.push(created);
@@ -1004,12 +1091,16 @@ function localDispatch<T>(action: string, payload: Record<string, unknown>): T {
     }
 
     case 'updateFollowUp': {
-      assertAuthenticated(store, String(payload.userId || ''), String(payload.pin || ''), [
+      const caller = assertAuthenticated(store, String(payload.userId || ''), String(payload.pin || ''), [
         'חופל',
         'אדמין',
       ]);
       const soldierId = sanitizePlainText(payload.soldierId, 40).toUpperCase();
       if (!soldierId) throw new Error('חסר מזהה חייל.');
+      if (!isWithinCommanderScope(caller.userId, soldierId, caller.role, caller.unitCode)) {
+        logSecurityEvent('ACCESS_DENIED', caller.userId, `נחסם עדכון מעקב מחוץ לגזרה (${soldierId})`, 'warning');
+        throw new Error('אין הרשאה לעדכן מעקב עבור חייל מחוץ למסגרת שלך.');
+      }
       const status: TreatmentStatus = ALLOWED_TREATMENT_STATUSES.includes(
         payload.status as TreatmentStatus
       )
@@ -1086,8 +1177,10 @@ function localDispatch<T>(action: string, payload: Record<string, unknown>): T {
         isWithinCommanderScope(caller.userId, t.מזהה_חייל, caller.role, caller.unitCode)
       );
 
+      const initialsMap = buildScopedInitialsMap(store, caller);
       const headers = [
         'מזהה_חייל',
+        'ראשי_תיבות',
         'גדוד',
         'פלוגה',
         'מחלקה',
@@ -1100,8 +1193,10 @@ function localDispatch<T>(action: string, payload: Record<string, unknown>): T {
       ];
       const rows = visibleTracking.map((t) => {
         const u = parseUnitId(t.מזהה_חייל);
+        const init = initialsMap[t.מזהה_חייל.trim().toUpperCase()] || '';
         return [
           t.מזהה_חייל,
+          init,
           u.battalion ? `G${u.battalion}` : '',
           u.company ? `P${u.company}` : '',
           u.platoon ? `M${u.platoon}` : '',
@@ -1116,14 +1211,14 @@ function localDispatch<T>(action: string, payload: Record<string, unknown>): T {
 
       if (format === 'CSV') {
         const csvLines = [
-          headers.join(','),
+          headers.map((h) => `"${sanitizeCsvCell(h)}"`).join(','),
           ...rows.map((r) => r.map((c) => `"${sanitizeCsvCell(c)}"`).join(',')),
         ];
-        return csvLines.join('\n') as T;
+        return ('\uFEFF' + csvLines.join('\n')) as T;
       }
       if (format === 'TSV') {
         const tsvLines = [
-          headers.join('\t'),
+          headers.map((h) => sanitizeCsvCell(h)).join('\t'),
           ...rows.map((r) => r.map((c) => sanitizeCsvCell(c)).join('\t')),
         ];
         return tsvLines.join('\n') as T;
@@ -1134,12 +1229,114 @@ function localDispatch<T>(action: string, payload: Record<string, unknown>): T {
         `מסגרת: ${caller.unitCode === 'ALL' || !caller.unitCode ? 'כלל היחידה' : caller.unitCode}`,
         `סה"כ רשומות מעקב פעילות: ${visibleTracking.filter((t) => t.סטטוס_טיפול !== 'סגור').length}`,
         '----------------------------------------',
-        ...rows.map(
-          (r) =>
-            `${r[0]} (${[r[1], r[2], r[3]].filter(Boolean).join('')}) | ${r[4]} | דחיפות: ${r[6]}${r[5] ? ` | תור קבוע: ${r[5]}` : ''}${r[7] ? ` | יעד 14 יום: ${r[7]}` : ''}${r[8] ? ` | ממצאים 48 ש׳: ${r[8]}` : ''}${r[9] ? ` | הערה: ${r[9]}` : ''}`
-        ),
+        ...rows.map((r) => {
+          const idLabel = r[1] ? `${r[0]} · ${r[1]}` : r[0];
+          const unitLabel = [r[2], r[3], r[4]].filter(Boolean).join('');
+          return `${sanitizeCsvCell(idLabel)} (${unitLabel}) | ${r[5]} | דחיפות: ${r[7]}${r[6] ? ` | תור קבוע: ${r[6]}` : ''}${r[8] ? ` | יעד 14 יום: ${r[8]}` : ''}${r[9] ? ` | ממצאים 48 ש׳: ${r[9]}` : ''}${r[10] ? ` | הערה: ${r[10]}` : ''}`;
+        }),
       ];
       return summaryLines.join('\n') as T;
+    }
+
+    case 'resetUnitData': {
+      const admin = assertAdmin(store, String(payload.adminId || payload.userId || ''), String(payload.adminPin || payload.pin || ''));
+      const rawUnit = sanitizePlainText(payload.unitCode, 24).toUpperCase();
+      if (!rawUnit || rawUnit === 'ALL' || !parseUnitId(rawUnit).isValid) {
+        logSecurityEvent('INVALID_INPUT_BLOCKED', admin.userId, `נחסם ניסיון איפוס למסגרת לא תקינה (${rawUnit || 'ריק'})`, 'warning');
+        throw new Error('יש לבחור מסגרת ספציפית תקינה (לא ניתן לאפס ALL).');
+      }
+      const confirmUnit = sanitizePlainText(payload.confirmUnitCode, 24).toUpperCase();
+      if (confirmUnit !== rawUnit) {
+        throw new Error(`לאימות האיפוס יש להקליד בדיוק את קוד המסגרת (${rawUnit}).`);
+      }
+
+      const rawAction = String(payload.soldierAction || 'reset_pins');
+      const soldierAction: UnitSoldierResetAction =
+        rawAction === 'delete' || rawAction === 'disable' ? rawAction : 'reset_pins';
+
+      const prevReqCount = store.requests.length;
+      store.requests = store.requests.filter((r) => !matchesUnitScopeCode(r.מזהה_חייל, rawUnit));
+      const deletedRequests = prevReqCount - store.requests.length;
+
+      const prevTrackCount = store.tracking.length;
+      store.tracking = store.tracking.filter((t) => !matchesUnitScopeCode(t.מזהה_חייל, rawUnit));
+      const deletedTracking = prevTrackCount - store.tracking.length;
+
+      let releasedSlots = 0;
+      store.slots.forEach((s) => {
+        if (s.status === 'משובץ' && matchesUnitScopeCode(s.assignedSoldierId, rawUnit)) {
+          s.status = 'פנוי';
+          s.assignedReqId = undefined;
+          s.assignedSoldierId = undefined;
+          releasedSlots += 1;
+        }
+      });
+
+      let affectedUsers = 0;
+      let protectedSkipped = 0;
+      const now = new Date().toISOString();
+
+      if (soldierAction === 'delete') {
+        store.users = store.users.filter((u) => {
+          const inUnit = matchesUnitScopeCode(u.unitCode, rawUnit) || matchesUnitScopeCode(u.userId, rawUnit);
+          if (!inUnit) return true;
+          if (u.isProtected || u.role === 'אדמין') {
+            protectedSkipped += 1;
+            return true;
+          }
+          if (u.role !== 'חייל') return true;
+          affectedUsers += 1;
+          return false;
+        });
+      } else {
+        store.users.forEach((u) => {
+          const inUnit = matchesUnitScopeCode(u.unitCode, rawUnit) || matchesUnitScopeCode(u.userId, rawUnit);
+          if (!inUnit) return;
+          if (u.isProtected || u.role === 'אדמין') {
+            protectedSkipped += 1;
+            return;
+          }
+          if (u.role !== 'חייל') return;
+          if (soldierAction === 'disable') {
+            u.active = false;
+            u.updatedAt = now;
+            affectedUsers += 1;
+          } else {
+            u.initials = undefined;
+            u.pin = generateSecurePin(6);
+            u.active = true;
+            u.updatedAt = now;
+            affectedUsers += 1;
+          }
+        });
+      }
+
+      writeLocalStore(store);
+
+      const actionLabel =
+        soldierAction === 'delete'
+          ? 'מחיקת חשבונות חיילים'
+          : soldierAction === 'disable'
+          ? 'השבתת חשבונות חיילים'
+          : 'ניקוי ראשי תיבות ואיפוס PIN לחיילים';
+
+      logSecurityEvent(
+        'UNIT_RESET',
+        admin.userId,
+        `איפוס מסגרת ${rawUnit}: ${deletedRequests} בקשות, ${deletedTracking} מעקבים, ${releasedSlots} סלוטים שוחררו, ${affectedUsers} חיילים (${actionLabel})`,
+        'warning'
+      );
+
+      const result: UnitResetResult = {
+        unitCode: rawUnit,
+        deletedRequests,
+        deletedTracking,
+        releasedSlots,
+        affectedUsers,
+        protectedSkipped,
+        soldierAction,
+      };
+      return result as T;
     }
 
     default:
@@ -1235,6 +1432,9 @@ export function restoreLocalFromSnapshot(data: {
               userId: sanitizePlainText(incoming.userId, 64),
               label: sanitizePlainText(incoming.label || incoming.userId, 80),
               unitCode: sanitizePlainText(incoming.unitCode || 'ALL', 24).toUpperCase(),
+              initials: isValidInitials(incoming.initials)
+                ? sanitizeInitials(incoming.initials) || undefined
+                : undefined,
             };
           })
       : current.users;

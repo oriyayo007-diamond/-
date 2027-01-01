@@ -7,7 +7,7 @@ import {
   scanForm102Warnings,
   treatmentStatusLabel,
 } from '../lib/dateUtils';
-import { formatUnitLabel, parseUnitId } from '../lib/unitUtils';
+import { formatIdWithInitials, formatUnitLabel, parseUnitId } from '../lib/unitUtils';
 import { getApprovalLabelColor } from '../lib/backend';
 import { InfoTrigger } from './HelpContext';
 
@@ -15,6 +15,7 @@ interface SoldierViewProps {
   userId: string;
   requests: RequestRecord[];
   tracking: TrackingRecord[];
+  initialsMap?: Record<string, string>;
   submitting: boolean;
   onSubmitRequest: (payload: {
     soldierId: string;
@@ -27,6 +28,7 @@ export function SoldierView({
   userId,
   requests,
   tracking,
+  initialsMap,
   submitting,
   onSubmitRequest,
 }: SoldierViewProps) {
@@ -99,6 +101,9 @@ export function SoldierView({
                     parseUnitId(soldierId).isValid ? 'text-[#15803D]' : 'text-[#64748B]'
                   }`}
                 >
+                  {initialsMap?.[soldierId.trim().toUpperCase()]
+                    ? `${formatIdWithInitials(soldierId.trim().toUpperCase(), initialsMap)} · `
+                    : ''}
                   {formatUnitLabel(soldierId) || 'פורמט: [גדוד][פלוגה][מחלקה]-XX (לדוגמה: 121-04)'}
                 </p>
               )}
@@ -276,7 +281,7 @@ export function SoldierView({
               {myTracking.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-8 text-center text-sm text-[#64748B]">
-                    אין מעקבים או הפניות פעילות עבור {userId}.
+                    אין מעקבים או הפניות פעילות עבור {formatIdWithInitials(userId, initialsMap)}.
                   </td>
                 </tr>
               ) : (

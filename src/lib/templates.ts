@@ -122,6 +122,7 @@ function doPost(e) {
     else if (action === 'deleteUser') data = deleteUser(body);
     else if (action === 'sendBackupEmail') data = sendBackupEmail(body);
     else if (action === 'syncCalendar') data = syncCalendar(body);
+    else if (action === 'resetUnitData') data = resetUnitData(body);
     else throw new Error('Unknown action: ' + action);
 
     return jsonOut({ ok: true, data: data });
@@ -156,16 +157,19 @@ function getOrCreateSheet(name, headers) {
 
 function ensureSheets() {
   var usersSheet = getOrCreateSheet(SHEET_NAMES.users, [
-    'userId', 'pin', 'role', 'unitCode', 'label', 'active', 'isProtected', 'updatedAt'
+    'userId', 'pin', 'role', 'unitCode', 'label', 'active', 'isProtected', 'updatedAt', 'initials'
   ]);
+  if (usersSheet.getLastColumn() < 9) {
+    usersSheet.getRange(1, 9).setValue('initials');
+  }
   if (usersSheet.getLastRow() < 2) {
     var now = new Date().toISOString();
-    usersSheet.appendRow(['oriyayo007', '140868', 'אדמין', 'ALL', 'בעלת החשבון (Admin מלא)', true, true, now]);
-    usersSheet.appendRow(['12MP', '4444', 'מפ', '12', 'מ"פ גדוד 1, פלוגה 2', true, false, now]);
-    usersSheet.appendRow(['121MM', '3333', 'ממ', '121', 'מ"מ גדוד 1, פלוגה 2, מחלקה 1', true, false, now]);
-    usersSheet.appendRow(['121C', '2222', 'מפקד_ישיר', '121', 'מפקד כיתה גדוד 1, פלוגה 2, מחלקה 1', true, false, now]);
-    usersSheet.appendRow(['12H', '5501', 'חופל', '12', 'חופ"ל גדוד 1, פלוגה 2', true, false, now]);
-    usersSheet.appendRow(['12T', '6666', 'אחראי_תורנויות', '12', 'משק תורנויות גדוד 1, פלוגה 2', true, false, now]);
+    usersSheet.appendRow(['oriyayo007', '140868', 'אדמין', 'ALL', 'בעלת החשבון (Admin מלא)', true, true, now, '']);
+    usersSheet.appendRow(['12MP', '4444', 'מפ', '12', 'מ"פ גדוד 1, פלוגה 2', true, false, now, 'א.מ']);
+    usersSheet.appendRow(['121MM', '3333', 'ממ', '121', 'מ"מ גדוד 1, פלוגה 2, מחלקה 1', true, false, now, 'נ.ש']);
+    usersSheet.appendRow(['121C', '2222', 'מפקד_ישיר', '121', 'מפקד כיתה גדוד 1, פלוגה 2, מחלקה 1', true, false, now, 'ר.ב']);
+    usersSheet.appendRow(['12H', '5501', 'חופל', '12', 'חופ"ל גדוד 1, פלוגה 2', true, false, now, 'ד.ל']);
+    usersSheet.appendRow(['12T', '6666', 'אחראי_תורנויות', '12', 'משק תורנויות גדוד 1, פלוגה 2', true, false, now, 'ת.ג']);
   }
   getOrCreateSheet(SHEET_NAMES.requests, [
     'מזהה_בקשה', 'מזהה_חייל', 'תאריך_בקשה', 'ערוץ_קלט', 'סוג_בקשה', 'אילוצי_זמינות', 'סטטוס_אישור_מפקד', 'מזהה_סלוט_משובץ'
@@ -211,6 +215,36 @@ function sanitizeCsvCell(val) {
   return /^[=+\\-@]/.test(s) ? "'" + s : s;
 }
 
+function sanitizeInitials(raw) {
+  return String(raw == null ? '' : raw).replace(/[\\u0000-\\u001F\\u007F\\s]+/g, '').trim();
+}
+
+function isValidInitials(raw) {
+  var cleaned = sanitizeInitials(raw);
+  if (!cleaned) return true;
+  if (cleaned.length > 5) return false;
+  return /^[\\u0590-\\u05FFA-Za-z."'׳״]{0,5}$/.test(cleaned);
+}
+
+function extractUnitPrefix(input) {
+  var s = String(input || '').trim().toUpperCase();
+  var m = s.match(/^([1-3][1-5]?[1-5]?)(?:MP|MM|C|H|T|-[A-Z0-9]+)?$/);
+  if (m && m[1]) return m[1];
+  var leg = s.match(/^G([1-3])(?:P([1-5]))?(?:M([1-5]))?(?:-[A-Z0-9]+)?$/);
+  if (leg) return String(leg[1]) + (leg[2] || '') + (leg[3] || '');
+  return '';
+}
+
+function matchesUnitScopeCode(candidate, targetUnitCode) {
+  var tRaw = String(targetUnitCode || '').trim().toUpperCase();
+  var cRaw = String(candidate || '').trim().toUpperCase();
+  if (!tRaw || tRaw === 'ALL' || !cRaw || cRaw === 'ALL') return false;
+  var tPrefix = extractUnitPrefix(tRaw);
+  var cPrefix = extractUnitPrefix(cRaw);
+  if (!tPrefix || !cPrefix) return false;
+  return cPrefix === tPrefix || cPrefix.indexOf(tPrefix) === 0;
+}
+
 function findUser(userId) {
   var target = normKey(userId);
   var users = readObjects(SHEET_NAMES.users);
@@ -220,6 +254,23 @@ function findUser(userId) {
   return null;
 }
 
+function safeEqual(a, b) {
+  var sa = String(a == null ? '' : a);
+  var sb = String(b == null ? '' : b);
+  var len = Math.max(sa.length, sb.length);
+  var diff = sa.length ^ sb.length;
+  for (var i = 0; i < len; i++) {
+    diff |= (sa.charCodeAt(i) || 0) ^ (sb.charCodeAt(i) || 0);
+  }
+  return diff === 0;
+}
+
+var VALID_ROLES = ['חייל', 'מפקד_ישיר', 'ממ', 'מפ', 'חופל', 'אחראי_תורנויות', 'אדמין'];
+var VALID_REQ_TYPES = ['שגרה', 'מעקב', 'דחוף'];
+var VALID_CHANNELS = ['WebForm', 'WhatsApp', 'ידני'];
+var VALID_STATUSES = ['סגור', 'מעקב_חופל', 'רופא_יחידה', 'הפניה_חיצונית'];
+var VALID_URGENCIES = ['רגילה', 'בינונית', 'דחופה'];
+
 function requireUser(body, allowedRoles) {
   var uid = String(body.userId || body.adminId || '').trim();
   var pin = String(body.pin || body.adminPin || '').trim();
@@ -228,7 +279,7 @@ function requireUser(body, allowedRoles) {
   var u = found.user;
   var active = (u.active === true || String(u.active).toLowerCase() === 'true' || u.active === '');
   if (!active) throw new Error('חשבון זה מושבת.');
-  if (String(u.pin).trim() !== pin) throw new Error('מזהה או קוד PIN שגויים.');
+  if (!safeEqual(String(u.pin).trim(), pin)) throw new Error('מזהה או קוד PIN שגויים.');
   if (allowedRoles && allowedRoles.indexOf(String(u.role)) === -1) {
     throw new Error('אין הרשאה לביצוע פעולה זו.');
   }
@@ -252,6 +303,18 @@ function isInScope(viewer, soldierId) {
   return String(soldierId || '').toUpperCase().indexOf(vScope) === 0;
 }
 
+function buildScopedInitialsMap(viewer) {
+  var map = {};
+  readObjects(SHEET_NAMES.users).forEach(function(usr) {
+    var init = sanitizeInitials(usr.initials);
+    if (!init) return;
+    if (String(viewer.role) === 'אדמין' || normKey(viewer.userId) === normKey(usr.userId) || isInScope(viewer, usr.userId)) {
+      map[String(usr.userId || '').trim().toUpperCase()] = init;
+    }
+  });
+  return map;
+}
+
 function loginAndFetch(body) {
   var u = requireUser(body);
   var tracking = readObjects(SHEET_NAMES.tracking).filter(function(t) { return isInScope(u, t['מזהה_חייל']); });
@@ -260,19 +323,29 @@ function loginAndFetch(body) {
     .map(function(t) {
       return { 'מזהה_חייל': t['מזהה_חייל'], 'מועד_תור_קבוע': t['מועד_תור_קבוע'], 'סטטוס_תורנויות': 'חסום לתורנות' };
     });
+  var initialsMap = buildScopedInitialsMap(u);
+  var ownInitials = sanitizeInitials(u.initials) || undefined;
 
   if (u.role === 'אחראי_תורנויות') {
-    return { role: u.role, requests: [], tracking: [], blockedDuties: blocked };
+    return { role: u.role, requests: [], tracking: [], blockedDuties: blocked, initials: ownInitials, initialsMap: initialsMap };
   }
 
   var requests = readObjects(SHEET_NAMES.requests).filter(function(r) { return isInScope(u, r['מזהה_חייל']); });
   var showSlots = ['אדמין', 'חופל', 'מפקד_ישיר', 'ממ', 'מפ'].indexOf(String(u.role)) !== -1;
+  var safeSlots = showSlots ? readObjects(SHEET_NAMES.slots).map(function(s) {
+    if (s.status === 'משובץ' && s.assignedSoldierId && !isInScope(u, s.assignedSoldierId)) {
+      return { id: s.id, date: s.date, startTime: s.startTime, endTime: s.endTime, status: s.status };
+    }
+    return s;
+  }) : undefined;
   return {
     role: u.role,
     requests: requests,
     tracking: tracking,
     blockedDuties: blocked,
-    slots: showSlots ? readObjects(SHEET_NAMES.slots) : undefined
+    slots: safeSlots,
+    initials: ownInitials,
+    initialsMap: initialsMap
   };
 }
 
@@ -281,6 +354,7 @@ function listUsers(body) {
   return readObjects(SHEET_NAMES.users).map(function(u) {
     u.active = (u.active === true || String(u.active).toLowerCase() === 'true' || u.active === '');
     u.isProtected = (u.isProtected === true || String(u.isProtected).toLowerCase() === 'true');
+    u.initials = sanitizeInitials(u.initials) || '';
     return u;
   });
 }
@@ -300,24 +374,42 @@ function setUserPin(body) {
 
 function upsertUser(body) {
   var admin = requireAdmin(body);
-  var targetId = String(body.targetUserId || '').trim();
+  var targetId = sanitizeCsvCell(String(body.targetUserId || '').trim()).slice(0, 64);
+  if (!targetId) throw new Error('חסר מזהה משתמש.');
+  var nextRole = String(body.role || 'חייל');
+  if (VALID_ROLES.indexOf(nextRole) === -1) throw new Error('תפקיד אינו חוקי.');
   var found = findUser(targetId);
   var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_NAMES.users);
   var now = new Date().toISOString();
+  var reqActive = body.active !== false && String(body.active).toLowerCase() !== 'false';
+  var hasInitials = body.initials !== undefined;
+  var safeInitials = hasInitials ? sanitizeInitials(body.initials) : '';
+  if (hasInitials && !isValidInitials(body.initials)) {
+    throw new Error('ראשי תיבות מוגבלים לעד 5 תווים (אותיות, נקודה או גרשיים בלבד — ללא שם מלא).');
+  }
   if (found) {
     var isProt = (found.user.isProtected === true || String(found.user.isProtected).toLowerCase() === 'true');
-    if (isProt && body.active === false) throw new Error('לא ניתן להשבית חשבון אדמין ראשי.');
-    sheet.getRange(found.rowIndex, 3).setValue(body.role || found.user.role);
-    sheet.getRange(found.rowIndex, 4).setValue(String(body.unitCode || 'ALL').toUpperCase());
-    sheet.getRange(found.rowIndex, 5).setValue(body.label || found.user.label);
-    sheet.getRange(found.rowIndex, 6).setValue(body.active !== false);
-    if (body.newPin) sheet.getRange(found.rowIndex, 2).setValue(String(body.newPin).trim());
+    if (isProt && !reqActive) throw new Error('לא ניתן להשבית חשבון אדמין ראשי.');
+    if (isProt && nextRole !== 'אדמין') throw new Error('לא ניתן להסיר הרשאת אדמין מחשבון מוגן.');
+    sheet.getRange(found.rowIndex, 3).setValue(nextRole);
+    sheet.getRange(found.rowIndex, 4).setValue(sanitizeCsvCell(String(body.unitCode || 'ALL').toUpperCase()).slice(0, 24));
+    sheet.getRange(found.rowIndex, 5).setValue(sanitizeCsvCell(body.label || found.user.label).slice(0, 80));
+    sheet.getRange(found.rowIndex, 6).setValue(reqActive);
+    if (body.newPin) {
+      var updPin = String(body.newPin).trim();
+      if (updPin.length < 4 || updPin.length > 24) throw new Error('קוד PIN חייב להכיל 4-24 תווים.');
+      sheet.getRange(found.rowIndex, 2).setValue(updPin);
+    }
     sheet.getRange(found.rowIndex, 8).setValue(now);
+    if (hasInitials) {
+      sheet.getRange(found.rowIndex, 9).setValue(sanitizeCsvCell(safeInitials));
+    }
     appendAuditLog('USER_MODIFIED', admin.userId + ' -> ' + targetId);
     return { updated: true };
   }
-  if (!body.newPin || String(body.newPin).trim().length < 4) throw new Error('נדרש קוד PIN (4+ תווים).');
-  sheet.appendRow([targetId, String(body.newPin).trim(), body.role || 'חייל', String(body.unitCode || 'ALL').toUpperCase(), body.label || targetId, true, false, now]);
+  var createPin = String(body.newPin || '').trim();
+  if (createPin.length < 4 || createPin.length > 24) throw new Error('נדרש קוד PIN (4-24 תווים).');
+  sheet.appendRow([targetId, createPin, nextRole, sanitizeCsvCell(String(body.unitCode || 'ALL').toUpperCase()).slice(0, 24), sanitizeCsvCell(body.label || targetId).slice(0, 80), true, false, now, sanitizeCsvCell(safeInitials)]);
   appendAuditLog('USER_CREATED', admin.userId + ' -> ' + targetId);
   return { created: true };
 }
@@ -336,7 +428,14 @@ function deleteUser(body) {
 
 function submitRequest(body) {
   var caller = requireUser(body);
-  var soldierId = String(body.soldierId || caller.userId).trim().toUpperCase();
+  var soldierId = sanitizeCsvCell(String(body.soldierId || caller.userId).trim().toUpperCase()).slice(0, 40);
+  if (!soldierId) throw new Error('חסר מזהה חייל.');
+  if (String(caller.role) === 'חייל' && normKey(caller.userId) !== normKey(soldierId)) {
+    throw new Error('חייל רשאי להגיש בקשה עבור המזהה האישי שלו בלבד.');
+  }
+  var channel = VALID_CHANNELS.indexOf(String(body.channel || '')) !== -1 ? String(body.channel) : 'WebForm';
+  var reqType = VALID_REQ_TYPES.indexOf(String(body.requestType || '')) !== -1 ? String(body.requestType) : 'שגרה';
+  var constraints = sanitizeCsvCell(String(body.constraints || 'ללא אילוצים').slice(0, 280));
   var reqId = 'REQ-' + Math.floor(100000 + Math.random() * 899999);
   appendObject(SHEET_NAMES.requests, [
     'מזהה_בקשה', 'מזהה_חייל', 'תאריך_בקשה', 'ערוץ_קלט', 'סוג_בקשה', 'אילוצי_זמינות', 'סטטוס_אישור_מפקד', 'מזהה_סלוט_משובץ'
@@ -344,9 +443,9 @@ function submitRequest(body) {
     'מזהה_בקשה': reqId,
     'מזהה_חייל': soldierId,
     'תאריך_בקשה': new Date().toISOString(),
-    'ערוץ_קלט': body.channel || 'WebForm',
-    'סוג_בקשה': body.requestType || 'שגרה',
-    'אילוצי_זמינות': String(body.constraints || 'ללא אילוצים').slice(0, 280),
+    'ערוץ_קלט': channel,
+    'סוג_בקשה': reqType,
+    'אילוצי_זמינות': constraints,
     'סטטוס_אישור_מפקד': 'ממתין',
     'מזהה_סלוט_משובץ': ''
   });
@@ -361,6 +460,7 @@ function approveRequest(body) {
     if (String(reqs[i]['מזהה_בקשה']) === String(body.reqId)) { idx = i; break; }
   }
   if (idx === -1) throw new Error('הבקשה לא נמצאה.');
+  if (String(reqs[idx]['סטטוס_אישור_מפקד']) !== 'ממתין') throw new Error('לא ניתן לאשר בקשה שכבר טופלה.');
   if (!isInScope(caller, reqs[idx]['מזהה_חייל'])) throw new Error('אין הרשאה לבקשה זו.');
 
   var slots = readObjects(SHEET_NAMES.slots);
@@ -385,6 +485,7 @@ function rejectRequest(body) {
   var reqs = readObjects(SHEET_NAMES.requests);
   for (var i = 0; i < reqs.length; i++) {
     if (String(reqs[i]['מזהה_בקשה']) === String(body.reqId)) {
+      if (String(reqs[i]['סטטוס_אישור_מפקד']) !== 'ממתין') throw new Error('לא ניתן לדחות בקשה שכבר טופלה.');
       if (!isInScope(caller, reqs[i]['מזהה_חייל'])) throw new Error('אין הרשאה לבקשה זו.');
       SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_NAMES.requests).getRange(i + 2, 7).setValue('נדחה');
       return { rejected: true };
@@ -416,36 +517,155 @@ function deleteSlot(body) {
 }
 
 function updateFollowUp(body) {
-  requireUser(body, ['אדמין', 'חופל']);
-  var soldierId = String(body.soldierId || '').trim().toUpperCase();
-  var status = body.status || 'מעקב_חופל';
+  var caller = requireUser(body, ['אדמין', 'חופל']);
+  var soldierId = sanitizeCsvCell(String(body.soldierId || '').trim().toUpperCase()).slice(0, 40);
+  if (!soldierId) throw new Error('חסר מזהה חייל.');
+  if (!isInScope(caller, soldierId)) throw new Error('אין הרשאה לעדכן חייל מחוץ למסגרת שלך.');
+  var status = VALID_STATUSES.indexOf(String(body.status || '')) !== -1 ? String(body.status) : 'מעקב_חופל';
+  var urgency = VALID_URGENCIES.indexOf(String(body.urgency || '')) !== -1 ? String(body.urgency) : 'רגילה';
   var appt = body.fixedAppointment ? new Date(body.fixedAppointment).toISOString() : '';
   var d14 = (status !== 'סגור' && !appt) ? new Date(Date.now() + 14 * 86400000).toISOString() : '';
   var d48 = (status !== 'סגור' && appt) ? new Date(new Date(appt).getTime() + 48 * 3600000).toISOString() : '';
+  var safeNote = sanitizeCsvCell(String(body.adminNote || '').slice(0, 280));
   var now = new Date().toISOString();
   var rows = readObjects(SHEET_NAMES.tracking);
   var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_NAMES.tracking);
   for (var i = 0; i < rows.length; i++) {
     if (String(rows[i]['מזהה_חייל']).toUpperCase() === soldierId) {
-      sheet.getRange(i + 2, 2, 1, 7).setValues([[status, appt, body.urgency || 'רגילה', d14, d48, body.adminNote || '', now]]);
+      sheet.getRange(i + 2, 2, 1, 7).setValues([[status, appt, urgency, d14, d48, safeNote, now]]);
       return { updated: true };
     }
   }
-  sheet.appendRow([soldierId, status, appt, body.urgency || 'רגילה', d14, d48, body.adminNote || '', now]);
+  sheet.appendRow([soldierId, status, appt, urgency, d14, d48, safeNote, now]);
   return { created: true };
 }
 
 function exportMilitary(body) {
-  requireUser(body, ['אדמין', 'חופל']);
+  var caller = requireUser(body, ['אדמין', 'חופל']);
   var format = String(body.format || 'CSV').toUpperCase();
-  var rows = readObjects(SHEET_NAMES.tracking);
-  var headers = ['מזהה_חייל', 'סטטוס_טיפול', 'מועד_תור_קבוע', 'דרגת_דחיפות', 'יעד_גג_14_יום', 'יעד_החזרת_ממצאים_48_שעות', 'הערה_מנהלתית'];
+  var initialsMap = buildScopedInitialsMap(caller);
+  var rows = readObjects(SHEET_NAMES.tracking).filter(function(r) { return isInScope(caller, r['מזהה_חייל']); });
+  var headers = ['מזהה_חייל', 'ראשי_תיבות', 'סטטוס_טיפול', 'מועד_תור_קבוע', 'דרגת_דחיפות', 'יעד_גג_14_יום', 'יעד_החזרת_ממצאים_48_שעות', 'הערה_מנהלתית'];
   var sep = format === 'TSV' ? '\\t' : ',';
   var lines = [headers.join(sep)];
   rows.forEach(function(r) {
-    lines.push(headers.map(function(h) { return '"' + sanitizeCsvCell(r[h]).replace(/"/g, '""') + '"'; }).join(sep));
+    var enriched = {
+      'מזהה_חייל': r['מזהה_חייל'],
+      'ראשי_תיבות': initialsMap[String(r['מזהה_חייל'] || '').trim().toUpperCase()] || '',
+      'סטטוס_טיפול': r['סטטוס_טיפול'],
+      'מועד_תור_קבוע': r['מועד_תור_קבוע'],
+      'דרגת_דחיפות': r['דרגת_דחיפות'],
+      'יעד_גג_14_יום': r['יעד_גג_14_יום'],
+      'יעד_החזרת_ממצאים_48_שעות': r['יעד_החזרת_ממצאים_48_שעות'],
+      'הערה_מנהלתית': r['הערה_מנהלתית']
+    };
+    lines.push(headers.map(function(h) { return '"' + sanitizeCsvCell(enriched[h]).replace(/"/g, '""') + '"'; }).join(sep));
   });
-  return lines.join('\\n');
+  return (format === 'CSV' ? '\\uFEFF' : '') + lines.join('\\n');
+}
+
+function generatePin6() {
+  var s = '';
+  for (var i = 0; i < 6; i++) s += String(Math.floor(Math.random() * 10));
+  return s;
+}
+
+function resetUnitData(body) {
+  var admin = requireAdmin(body);
+  var rawUnit = String(body.unitCode || '').trim().toUpperCase();
+  var confirmUnit = String(body.confirmUnitCode || '').trim().toUpperCase();
+  if (!rawUnit || rawUnit === 'ALL' || !extractUnitPrefix(rawUnit)) {
+    throw new Error('יש לבחור מסגרת ספציפית תקינה (לא ALL).');
+  }
+  if (confirmUnit !== rawUnit) {
+    throw new Error('לאימות האיפוס יש להקליד בדיוק את קוד המסגרת (' + rawUnit + ').');
+  }
+  var soldierAction = (body.soldierAction === 'delete' || body.soldierAction === 'disable')
+    ? body.soldierAction
+    : 'reset_pins';
+
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var deletedRequests = 0;
+  var deletedTracking = 0;
+  var releasedSlots = 0;
+  var affectedUsers = 0;
+  var protectedSkipped = 0;
+  var now = new Date().toISOString();
+
+  // Delete matching requests bottom-to-top
+  var reqSheet = ss.getSheetByName(SHEET_NAMES.requests);
+  var reqRows = readObjects(SHEET_NAMES.requests);
+  for (var ri = reqRows.length - 1; ri >= 0; ri--) {
+    if (matchesUnitScopeCode(reqRows[ri]['מזהה_חייל'], rawUnit)) {
+      reqSheet.deleteRow(ri + 2);
+      deletedRequests++;
+    }
+  }
+
+  // Delete matching tracking rows bottom-to-top
+  var trackSheet = ss.getSheetByName(SHEET_NAMES.tracking);
+  var trackRows = readObjects(SHEET_NAMES.tracking);
+  for (var ti = trackRows.length - 1; ti >= 0; ti--) {
+    if (matchesUnitScopeCode(trackRows[ti]['מזהה_חייל'], rawUnit)) {
+      trackSheet.deleteRow(ti + 2);
+      deletedTracking++;
+    }
+  }
+
+  // Release assigned slots belonging to this unit
+  var slotSheet = ss.getSheetByName(SHEET_NAMES.slots);
+  var slotRows = readObjects(SHEET_NAMES.slots);
+  for (var si = 0; si < slotRows.length; si++) {
+    if (slotRows[si].status === 'משובץ' && matchesUnitScopeCode(slotRows[si].assignedSoldierId, rawUnit)) {
+      slotSheet.getRange(si + 2, 5, 1, 3).setValues([['פנוי', '', '']]);
+      releasedSlots++;
+    }
+  }
+
+  // Handle soldier accounts bottom-to-top (never touch protected or admin)
+  var userSheet = ss.getSheetByName(SHEET_NAMES.users);
+  var userRows = readObjects(SHEET_NAMES.users);
+  for (var ui = userRows.length - 1; ui >= 0; ui--) {
+    var usr = userRows[ui];
+    var inUnit = matchesUnitScopeCode(usr.unitCode, rawUnit) || matchesUnitScopeCode(usr.userId, rawUnit);
+    if (!inUnit) continue;
+    var isProt = (usr.isProtected === true || String(usr.isProtected).toLowerCase() === 'true');
+    if (isProt || String(usr.role) === 'אדמין') {
+      protectedSkipped++;
+      continue;
+    }
+    if (String(usr.role) !== 'חייל') continue;
+
+    if (soldierAction === 'delete') {
+      userSheet.deleteRow(ui + 2);
+      affectedUsers++;
+    } else if (soldierAction === 'disable') {
+      userSheet.getRange(ui + 2, 6).setValue(false);
+      userSheet.getRange(ui + 2, 8).setValue(now);
+      affectedUsers++;
+    } else {
+      userSheet.getRange(ui + 2, 2).setValue(generatePin6());
+      userSheet.getRange(ui + 2, 6).setValue(true);
+      userSheet.getRange(ui + 2, 8).setValue(now);
+      userSheet.getRange(ui + 2, 9).setValue('');
+      affectedUsers++;
+    }
+  }
+
+  appendAuditLog(
+    'UNIT_RESET',
+    admin.userId + ' unit=' + rawUnit + ' req=' + deletedRequests + ' trk=' + deletedTracking + ' slots=' + releasedSlots + ' soldiers=' + affectedUsers + ' (' + soldierAction + ')'
+  );
+
+  return {
+    unitCode: rawUnit,
+    deletedRequests: deletedRequests,
+    deletedTracking: deletedTracking,
+    releasedSlots: releasedSlots,
+    affectedUsers: affectedUsers,
+    protectedSkipped: protectedSkipped,
+    soldierAction: soldierAction
+  };
 }
 
 function appendAuditLog(eventType, detail) {
@@ -483,12 +703,28 @@ function runScheduledDailyBackup() {
   if (!email) return;
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var payload = {};
-  ss.getSheets().forEach(function(s) { payload[s.getName()] = s.getDataRange().getValues(); });
+  ss.getSheets().forEach(function(s) {
+    var name = s.getName();
+    var vals = s.getDataRange().getValues();
+    if (name === SHEET_NAMES.users && vals.length > 1) {
+      var headers = vals[0];
+      var pinIdx = headers.indexOf('pin');
+      if (pinIdx !== -1) {
+        vals = vals.map(function(row, idx) {
+          if (idx === 0) return row;
+          var copy = row.slice();
+          copy[pinIdx] = '[REDACTED]';
+          return copy;
+        });
+      }
+    }
+    payload[name] = vals;
+  });
   var dateTag = Utilities.formatDate(new Date(), 'Asia/Jerusalem', 'yyyy-MM-dd_HHmm');
   MailApp.sendEmail({
     to: email,
     subject: 'גיבוי יומי אוטומטי מערכת חופ"ל — ' + dateTag,
-    body: 'גיבוי מלא של גיליונות המערכת.',
+    body: 'גיבוי מלא של גיליונות המערכת (קודי PIN הוסתרו מטעמי אבטחה).',
     attachments: [Utilities.newBlob(JSON.stringify(payload), 'application/json', 'hofel_backup_' + dateTag + '.json')]
   });
 }

@@ -24,7 +24,12 @@ import {
   toDateTimeLocalInput,
   treatmentStatusLabel,
 } from '../lib/dateUtils';
-import { formatUnitLabel, matchesUnitFilter, parseUnitId } from '../lib/unitUtils';
+import {
+  formatIdWithInitials,
+  formatUnitLabel,
+  matchesUnitFilter,
+  parseUnitId,
+} from '../lib/unitUtils';
 import { getApprovalLabelColor } from '../lib/backend';
 import { UnitFilterBar, UnitFilterValue } from './UnitFilterBar';
 import { InfoTrigger } from './HelpContext';
@@ -37,6 +42,7 @@ interface MedicViewProps {
   requests: RequestRecord[];
   tracking: TrackingRecord[];
   slots: AvailabilitySlot[];
+  initialsMap?: Record<string, string>;
   isLocalMode: boolean;
   busyReqId: string | null;
   onAddSlot: (payload: { date: string; startTime: string; endTime: string }) => Promise<void>;
@@ -59,6 +65,7 @@ export function MedicView({
   requests,
   tracking,
   slots,
+  initialsMap,
   isLocalMode,
   busyReqId,
   onAddSlot,
@@ -276,7 +283,11 @@ export function MedicView({
                             : 'text-[#64748B]'
                         }
                       >
-                        {s.status === 'פנוי' ? 'פנוי' : s.assignedSoldierId || 'משובץ'}
+                        {s.status === 'פנוי'
+                          ? 'פנוי'
+                          : s.assignedSoldierId
+                          ? formatIdWithInitials(s.assignedSoldierId, initialsMap)
+                          : 'משובץ'}
                       </span>
                       {isLocalMode && s.status === 'פנוי' && (
                         <button
@@ -326,6 +337,9 @@ export function MedicView({
                       parseUnitId(trkSoldierId).isValid ? 'text-[#15803D]' : 'text-[#64748B]'
                     }`}
                   >
+                    {initialsMap?.[trkSoldierId.trim().toUpperCase()]
+                      ? `${formatIdWithInitials(trkSoldierId.trim().toUpperCase(), initialsMap)} · `
+                      : ''}
                     {formatUnitLabel(trkSoldierId) || 'פורמט: [גדוד][פלוגה][מחלקה]-XX (לדוגמה: 121-04)'}
                   </p>
                 )}
@@ -436,7 +450,7 @@ export function MedicView({
                     onClick={() => loadTrackingIntoForm(t)}
                     className="font-mono underline-offset-4 hover:text-[#1B365D] hover:underline"
                   >
-                    ערוך {t.מזהה_חייל}
+                    ערוך {formatIdWithInitials(t.מזהה_חייל, initialsMap)}
                   </button>
                 ))}
               </div>
@@ -465,6 +479,7 @@ export function MedicView({
         slots={filteredSlots}
         tracking={filteredTracking}
         requests={requests}
+        initialsMap={initialsMap}
         infoTopicId="calendar-schedule"
         unitFilter={unitFilter}
         currentUserId={userId}
@@ -517,7 +532,7 @@ export function MedicView({
                       </td>
                       <td className="py-3 px-3">
                         <div className="font-mono text-sm font-semibold text-[#0F172A] tabular-nums">
-                          {r.מזהה_חייל}
+                          {formatIdWithInitials(r.מזהה_חייל, initialsMap)}
                         </div>
                         {formatUnitLabel(r.מזהה_חייל) && (
                           <div className="mt-0.5 text-[11px] text-[#64748B]">
@@ -610,7 +625,7 @@ export function MedicView({
                 <tr key={t.מזהה_חייל} className="hover:bg-[#F8FAFC]">
                   <td className="py-3 pl-3 pr-2">
                     <div className="font-mono text-sm font-semibold text-[#0F172A]">
-                      {t.מזהה_חייל}
+                      {formatIdWithInitials(t.מזהה_חייל, initialsMap)}
                     </div>
                     {formatUnitLabel(t.מזהה_חייל) && (
                       <div className="mt-0.5 text-[11px] text-[#64748B]">
