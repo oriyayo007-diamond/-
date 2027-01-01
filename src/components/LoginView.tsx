@@ -1,4 +1,4 @@
-import { useState, FormEvent } from 'react';
+import { useEffect, useState, FormEvent } from 'react';
 import { ArrowLeft, ChevronDown, Eye, EyeOff } from 'lucide-react';
 import { BackendConfig, DemoAccount } from '../types';
 import { DEMO_ACCOUNTS } from '../lib/backend';
@@ -12,6 +12,16 @@ import {
 import { useViewport } from '../hooks/useViewport';
 import { PWAInstallButton } from './PWAInstallButton';
 import { InfoTrigger } from './HelpContext';
+
+const OPENING_QUOTES: ReadonlyArray<{ text: string; source?: string }> = [
+  {
+    text: '"ה׳ יִשְׁמָר צֵאתְךָ וּבוֹאֶךָ מֵעַתָּה וְעַד עוֹלָם"',
+    source: '(תהילים קכ״א, ח׳)',
+  },
+  {
+    text: 'תדע כל אם כי הפקידה גורל בניה בידי מפקדים הראויים לכך',
+  },
+];
 
 interface LoginViewProps {
   config: BackendConfig;
@@ -37,6 +47,19 @@ export function LoginView({
   const [showBuilder, setShowBuilder] = useState(false);
   const [showDemos, setShowDemos] = useState(false);
   const [bannerError, setBannerError] = useState(false);
+  const [quoteIndex, setQuoteIndex] = useState<number>(() =>
+    Math.floor(Math.random() * OPENING_QUOTES.length)
+  );
+
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      setQuoteIndex((prev) => (prev + 1) % OPENING_QUOTES.length);
+    }, 10000);
+
+    return () => {
+      window.clearInterval(interval);
+    };
+  }, []);
 
   function applyUnitBuilder(g: string, p: string, m: string, suffix: string) {
     setSelG(g);
@@ -216,10 +239,46 @@ export function LoginView({
               referrerPolicy="no-referrer"
               onError={() => setBannerError(true)}
               className={`w-full object-contain ${
-                isDesktop ? 'max-h-[340px]' : 'max-h-[180px]'
+                isDesktop ? 'max-h-[260px]' : 'max-h-[160px]'
               }`}
             />
           )}
+
+          {/* Rotating opening quote with true 3s crossfade */}
+          <div
+            aria-live="polite"
+            className="mt-4 grid w-full items-center justify-items-center border-t border-[#6B4E2E]/20 pt-3.5 text-center"
+          >
+            {OPENING_QUOTES.map((quote, idx) => {
+              const isActive = idx === quoteIndex;
+              return (
+                <blockquote
+                  key={quote.text}
+                  aria-hidden={!isActive}
+                  className={`col-start-1 row-start-1 w-full transition-opacity duration-[3000ms] ease-in-out ${
+                    isActive ? 'opacity-100' : 'pointer-events-none opacity-0'
+                  }`}
+                >
+                  <p
+                    className={`w-full font-display font-bold leading-snug text-[#6B4E2E] [text-wrap:balance] ${
+                      isDesktop
+                        ? 'text-[clamp(0.95rem,1.4vw,1.25rem)]'
+                        : isMobile
+                        ? 'text-[clamp(0.8rem,3.4vw,0.95rem)]'
+                        : 'text-[clamp(0.9rem,2vw,1.1rem)]'
+                    }`}
+                  >
+                    {quote.text}
+                  </p>
+                  {quote.source && (
+                    <footer className="mt-1 text-[11px] font-semibold text-[#8B6B46] sm:text-xs">
+                      {quote.source}
+                    </footer>
+                  )}
+                </blockquote>
+              );
+            })}
+          </div>
         </div>
 
         {/* Sign-in Form Column */}
