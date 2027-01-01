@@ -4,6 +4,7 @@ import {
   Copy,
   Eye,
   EyeOff,
+  FlaskConical,
   KeyRound,
   Plus,
   RefreshCw,
@@ -24,10 +25,13 @@ import {
   UserRole,
 } from '../types';
 import { roleLabel } from '../lib/dateUtils';
-import { BATTALIONS, COMPANIES, PLATOONS, buildUnitCode } from '../lib/unitUtils';
+import { buildUnitCode } from '../lib/unitUtils';
+import { useUnitStructure } from '../lib/unitStructure';
 import { generateSecurePin, isValidInitials, sanitizeInitials } from '../lib/security';
 import { BackupSection } from './BackupSection';
 import { SecurityLogSection } from './SecurityLogSection';
+import { UnitStructureSection } from './UnitStructureSection';
+import { UnitDeployGuideSection } from './UnitDeployGuideSection';
 import { InfoTrigger } from './HelpContext';
 
 interface AdminViewProps {
@@ -60,10 +64,12 @@ interface AdminViewProps {
   onSaveBackupSettings: (next: BackupSettings) => void;
   onRunBackupNow: (downloadFiles: boolean) => Promise<void>;
   onRestoreSnapshot: (snapshot: BackupSnapshot) => Promise<void>;
+  isDemoMode?: boolean;
+  onOpenServerModal?: () => void;
 }
 
 type RoleFilter = 'all' | 'medics' | 'admin' | 'commanders' | 'duty' | 'soldiers';
-type AdminSubTab = 'users' | 'backup' | 'security';
+type AdminSubTab = 'users' | 'backup' | 'security' | 'deploy';
 
 function generateRandomPin(): string {
   return generateSecurePin(6);
@@ -87,6 +93,8 @@ export function AdminView({
   onSaveBackupSettings,
   onRunBackupNow,
   onRestoreSnapshot,
+  isDemoMode = false,
+  onOpenServerModal,
 }: AdminViewProps) {
   const [subTab, setSubTab] = useState<AdminSubTab>('users');
   const [search, setSearch] = useState('');
@@ -102,8 +110,8 @@ export function AdminView({
   const [newLabel, setNewLabel] = useState('');
   const [newInitials, setNewInitials] = useState('');
   const [newInitialsError, setNewInitialsError] = useState('');
+  const { config: unitCfg, companies, platoons } = useUnitStructure();
   const [newRole, setNewRole] = useState<UserRole>('חופל');
-  const [newG, setNewG] = useState('');
   const [newP, setNewP] = useState('');
   const [newM, setNewM] = useState('');
   const [newPin, setNewPin] = useState('');
@@ -233,8 +241,12 @@ export function AdminView({
       setNewInitialsError('עד 5 תווים בלבד: אותיות, נקודה או גרשיים (למשל י.כ).');
       return;
     }
-    const computedScope = newG
-      ? buildUnitCode(Number(newG), newP ? Number(newP) : '', newM ? Number(newM) : '')
+    const computedScope = unitCfg.singleCompany
+      ? newM
+        ? buildUnitCode('', Number(newM), '', unitCfg)
+        : 'ALL'
+      : newP
+      ? buildUnitCode(Number(newP), newM ? Number(newM) : '', '', unitCfg)
       : 'ALL';
     setCreating(true);
     try {
@@ -251,7 +263,6 @@ export function AdminView({
       setNewLabel('');
       setNewInitials('');
       setNewPin('');
-      setNewG('');
       setNewP('');
       setNewM('');
     } finally {
@@ -296,10 +307,33 @@ export function AdminView({
         >
           יומן אבטחה
         </button>
+        <button
+          type="button"
+          onClick={() => setSubTab('deploy')}
+          className={`whitespace-nowrap rounded-md px-4 py-1.5 text-xs font-semibold transition-colors ${
+            subTab === 'deploy'
+              ? 'bg-[#1B365D] text-white shadow-xs'
+              : 'text-[#1B365D] hover:bg-white/60'
+          }`}
+        >
+          התקנה ליחידה נפרדת
+        </button>
       </div>
 
-      {subTab === 'security' ? (
-        <SecurityLogSection />
+      {isDemoMode && subTab !== 'deploy' && (
+        <div className="flex items-center gap-2 rounded-lg border border-[#D7C7A8] bg-[#EFE8D5]/70 px-3.5 py-2 text-xs text-[#4A351C]">
+          <FlaskConical className="h-4 w-4 shrink-0 text-[#6B4E2E]" aria-hidden="true" />
+          <span>
+            מצב <strong>DEMO</strong> פעיל: ניהול המשתמשים, הגיבוי, איפוס המסגרת ויומן האבטחה
+            מתבצעים בארגז החול המבודד בלבד ואינם משפיעים על הנתונים האמיתיים.
+          </span>
+        </div>
+      )}
+
+      {subTab === 'deploy' ? (
+        <UnitDeployGuideSection onOpenServerModal={isDemoMode ? undefined : onOpenServerModal} />
+      ) : subTab === 'security' ? (
+        <SecurityLogSection isDemoMode={isDemoMode} />
       ) : subTab === 'backup' ? (
         <BackupSection
           adminId={adminId}
@@ -349,6 +383,9 @@ export function AdminView({
           </p>
         </div>
       </section>
+
+      {/* Unit Structure Configuration (Single-Company toggle / Company & Platoon counts / No Battalions) */}
+      <UnitStructureSection />
 
       {/* Add User Form */}
       <section className="rounded-xl border border-[#E2E8F0] bg-white p-5 sm:p-6">
@@ -461,37 +498,22 @@ export function AdminView({
 
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div className="flex flex-wrap items-end gap-2">
-              <div>
-                <label htmlFor="newG" className="mb-1 block text-[11px] font-medium text-[#64748B]">
-                  הרשאת גדוד
-                </label>
-                <select
-                  id="newG"
-                  value={newG}
-                  onChange={(e) => setNewG(e.target.value)}
-                  className="rounded-lg border border-[#CBD5E1] bg-white px-2.5 py-2 text-xs text-[#0F172A]"
-                >
-                  <option value="">כלל היחידה (ALL)</option>
-                  {BATTALIONS.map((g) => (
-                    <option key={g} value={String(g)}>
-                      גדוד {g}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              {newG && (
+              {!unitCfg.singleCompany && (
                 <div>
                   <label htmlFor="newP" className="mb-1 block text-[11px] font-medium text-[#64748B]">
-                    פלוגה
+                    הרשאת פלוגה
                   </label>
                   <select
                     id="newP"
                     value={newP}
-                    onChange={(e) => setNewP(e.target.value)}
+                    onChange={(e) => {
+                      setNewP(e.target.value);
+                      if (!e.target.value) setNewM('');
+                    }}
                     className="rounded-lg border border-[#CBD5E1] bg-white px-2.5 py-2 text-xs text-[#0F172A]"
                   >
-                    <option value="">כל הפלוגות</option>
-                    {COMPANIES.map((p) => (
+                    <option value="">כלל היחידה (ALL)</option>
+                    {companies.map((p) => (
                       <option key={p} value={String(p)}>
                         פלוגה {p}
                       </option>
@@ -499,7 +521,7 @@ export function AdminView({
                   </select>
                 </div>
               )}
-              {newG && newP && (
+              {(unitCfg.singleCompany || newP) && (
                 <div>
                   <label htmlFor="newM" className="mb-1 block text-[11px] font-medium text-[#64748B]">
                     מחלקה
@@ -511,7 +533,7 @@ export function AdminView({
                     className="rounded-lg border border-[#CBD5E1] bg-white px-2.5 py-2 text-xs text-[#0F172A]"
                   >
                     <option value="">כל המחלקות</option>
-                    {PLATOONS.map((m) => (
+                    {platoons.map((m) => (
                       <option key={m} value={String(m)}>
                         מחלקה {m}
                       </option>

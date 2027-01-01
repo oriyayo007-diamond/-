@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { RefreshCw, ShieldCheck } from 'lucide-react';
 import { loadSecurityLog, SecurityLogEntry } from '../lib/security';
+import { loadDemoSecurityLog } from '../lib/demoStore';
 import { formatHebrewDateTime } from '../lib/dateUtils';
 import { InfoTrigger } from './HelpContext';
 
@@ -51,8 +52,13 @@ function severityLabel(severity: SecurityLogEntry['severity']): {
   return { text: 'מידע', className: 'text-[#475569]' };
 }
 
-export function SecurityLogSection() {
-  const [entries, setEntries] = useState<SecurityLogEntry[]>(() => loadSecurityLog());
+interface SecurityLogSectionProps {
+  isDemoMode?: boolean;
+}
+
+export function SecurityLogSection({ isDemoMode = false }: SecurityLogSectionProps) {
+  const readLog = () => (isDemoMode ? loadDemoSecurityLog() : loadSecurityLog());
+  const [entries, setEntries] = useState<SecurityLogEntry[]>(() => readLog());
 
   return (
     <div className="space-y-6">
@@ -91,7 +97,7 @@ export function SecurityLogSection() {
           </div>
           <button
             type="button"
-            onClick={() => setEntries(loadSecurityLog())}
+            onClick={() => setEntries(readLog())}
             className="inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs font-medium text-[#0F172A] hover:border-[#1B365D]"
           >
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />

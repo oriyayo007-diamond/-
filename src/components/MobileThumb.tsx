@@ -459,5 +459,24 @@ export function MobileThumb({ topicId, size = 'sm' }: MobileThumbProps) {
           </div>
         </PhoneFrame>
       );
+
+    case 'admin-separate-unit':
+      return (
+        <PhoneFrame title="יחידה נפרדת" size={size}>
+          <div className={hl}>
+            <div className="font-semibold text-[#1B365D]">חשבון Google חדש</div>
+            <div className="mt-0.5 text-[#475569]">Google Sheet + Apps Script נפרד</div>
+            <div className="mt-1 rounded bg-[#EFE8D5] px-1 py-0.5 font-mono text-[#543D22]">
+              Admin חדש · /exec עצמאי
+            </div>
+          </div>
+          <div className={card}>
+            <div className="font-semibold text-[#0F172A]">צ׳ק-ליסט הקמה</div>
+            <div className="mt-0.5 text-[#15803D]">✓ initDatabase</div>
+            <div className="text-[#475569]">✓ Deploy Web App</div>
+            <div className="text-[#475569]">✓ ADMIN_BACKUP_EMAIL</div>
+          </div>
+        </PhoneFrame>
+      );
   }
 }

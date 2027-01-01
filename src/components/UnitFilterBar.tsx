@@ -1,7 +1,7 @@
-import { BATTALIONS, COMPANIES, PLATOONS } from '../lib/unitUtils';
+import { useUnitStructure } from '../lib/unitStructure';
 
 export interface UnitFilterValue {
-  battalion: string;
+  battalion?: string;
   company: string;
   platoon: string;
 }
@@ -12,46 +12,35 @@ interface UnitFilterBarProps {
 }
 
 export function UnitFilterBar({ value, onChange }: UnitFilterBarProps) {
-  const hasFilter = Boolean(value.battalion || value.company || value.platoon);
+  const { config, companies, platoons } = useUnitStructure();
+  const hasFilter = Boolean(value.company || value.platoon);
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <select
-        aria-label="סינון לפי גדוד"
-        value={value.battalion}
-        onChange={(e) => onChange({ ...value, battalion: e.target.value })}
-        className="rounded-lg border border-[#CBD5E1] bg-white px-2.5 py-2 text-xs font-medium text-[#0F172A] focus:border-[#1B365D]"
-      >
-        <option value="">כל הגדודים</option>
-        {BATTALIONS.map((g) => (
-          <option key={g} value={String(g)}>
-            גדוד {g}
-          </option>
-        ))}
-      </select>
-
-      <select
-        aria-label="סינון לפי פלוגה"
-        value={value.company}
-        onChange={(e) => onChange({ ...value, company: e.target.value })}
-        className="rounded-lg border border-[#CBD5E1] bg-white px-2.5 py-2 text-xs font-medium text-[#0F172A] focus:border-[#1B365D]"
-      >
-        <option value="">כל הפלוגות</option>
-        {COMPANIES.map((p) => (
-          <option key={p} value={String(p)}>
-            פלוגה {p}
-          </option>
-        ))}
-      </select>
+      {!config.singleCompany && (
+        <select
+          aria-label="סינון לפי פלוגה"
+          value={value.company}
+          onChange={(e) => onChange({ ...value, battalion: '', company: e.target.value })}
+          className="rounded-lg border border-[#CBD5E1] bg-white px-2.5 py-2 text-xs font-medium text-[#0F172A] focus:border-[#1B365D]"
+        >
+          <option value="">כל הפלוגות</option>
+          {companies.map((p) => (
+            <option key={p} value={String(p)}>
+              פלוגה {p}
+            </option>
+          ))}
+        </select>
+      )}
 
       <select
         aria-label="סינון לפי מחלקה"
         value={value.platoon}
-        onChange={(e) => onChange({ ...value, platoon: e.target.value })}
+        onChange={(e) => onChange({ ...value, battalion: '', platoon: e.target.value })}
         className="rounded-lg border border-[#CBD5E1] bg-white px-2.5 py-2 text-xs font-medium text-[#0F172A] focus:border-[#1B365D]"
       >
         <option value="">כל המחלקות</option>
-        {PLATOONS.map((m) => (
+        {platoons.map((m) => (
           <option key={m} value={String(m)}>
             מחלקה {m}
           </option>

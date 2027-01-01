@@ -33,14 +33,12 @@ import {
   treatmentStatusLabel,
 } from '../lib/dateUtils';
 import {
-  BATTALIONS,
   buildUnitCode,
-  COMPANIES,
   formatIdWithInitials,
   formatUnitLabel,
   parseUnitId,
-  PLATOONS,
 } from '../lib/unitUtils';
+import { useUnitStructure } from '../lib/unitStructure';
 import {
   buildGoogleCalendarAddUrl,
   buildMailtoShareUrl,
@@ -405,7 +403,7 @@ export function ScheduleCalendarView({
   const [evDate, setEvDate] = useState(() => toDateKey(new Date()));
   const [evStart, setEvStart] = useState('10:00');
   const [evEnd, setEvEnd] = useState('10:30');
-  const [evBattalion, setEvBattalion] = useState('');
+  const { config: unitCfg, companies, platoons } = useUnitStructure();
   const [evCompany, setEvCompany] = useState('');
   const [evPlatoon, setEvPlatoon] = useState('');
   const [evAssigneeId, setEvAssigneeId] = useState('');
@@ -439,16 +437,17 @@ export function ScheduleCalendarView({
   const periodTitle = mode === 'week' ? formatWeekTitle(weekStart) : formatDayTitle(anchorDate);
 
   const activeFilterUnitLabel = useMemo(() => {
-    if (!unitFilter || (!unitFilter.battalion && !unitFilter.company && !unitFilter.platoon)) {
+    if (!unitFilter || (!unitFilter.company && !unitFilter.platoon)) {
       return '';
     }
     const code = buildUnitCode(
-      unitFilter.battalion ? Number(unitFilter.battalion) : '',
-      unitFilter.company ? Number(unitFilter.company) : '',
-      unitFilter.platoon ? Number(unitFilter.platoon) : ''
+      unitCfg.singleCompany ? '' : unitFilter.company ? Number(unitFilter.company) : '',
+      unitFilter.platoon ? Number(unitFilter.platoon) : '',
+      '',
+      unitCfg
     );
     return formatUnitLabel(code);
-  }, [unitFilter]);
+  }, [unitFilter, unitCfg]);
 
   const filteredManualEvents = useMemo(
     () => manualEvents.filter((ev) => matchesManualEventUnitFilter(ev, unitFilter)),
@@ -738,7 +737,6 @@ export function ScheduleCalendarView({
     setEvDate(defaultDate || activeDayKey);
     setEvStart('10:00');
     setEvEnd('10:30');
-    setEvBattalion(unitFilter?.battalion || '');
     setEvCompany(unitFilter?.company || '');
     setEvPlatoon(unitFilter?.platoon || '');
     setEvAssigneeId('');
@@ -757,7 +755,6 @@ export function ScheduleCalendarView({
     setEvDate(event.date);
     setEvStart(event.startTime);
     setEvEnd(event.endTime);
-    setEvBattalion(parts.battalion);
     setEvCompany(parts.company);
     setEvPlatoon(parts.platoon);
     setEvAssigneeId(event.assigneeId || '');
@@ -787,9 +784,10 @@ export function ScheduleCalendarView({
 
     const builtUnit =
       buildUnitCode(
-        evBattalion ? Number(evBattalion) : '',
-        evCompany ? Number(evCompany) : '',
-        evPlatoon ? Number(evPlatoon) : ''
+        unitCfg.singleCompany ? '' : evCompany ? Number(evCompany) : '',
+        evPlatoon ? Number(evPlatoon) : '',
+        '',
+        unitCfg
       ) || 'ALL';
 
     const next = upsertManualEvent({
@@ -1302,78 +1300,51 @@ export function ScheduleCalendarView({
             </div>
           </div>
 
-          {/* Unit Assignment Row */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div>
-              <label
-                htmlFor="manualEvBattalion"
-                className="mb-1 block text-xs font-medium text-[#0F172A]"
-              >
-                שיוך לגדוד
-              </label>
-              <select
-                id="manualEvBattalion"
-                value={evBattalion}
-                onChange={(e) => {
-                  setEvBattalion(e.target.value);
-                  if (!e.target.value) {
-                    setEvCompany('');
-                    setEvPlatoon('');
-                  }
-                }}
-                className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm text-[#0F172A]"
-              >
-                <option value="">כלל היחידה</option>
-                {BATTALIONS.map((g) => (
-                  <option key={g} value={String(g)}>
-                    גדוד {g}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label
-                htmlFor="manualEvCompany"
-                className="mb-1 block text-xs font-medium text-[#0F172A]"
-              >
-                פלוגה
-              </label>
-              <select
-                id="manualEvCompany"
-                value={evCompany}
-                disabled={!evBattalion}
-                onChange={(e) => {
-                  setEvCompany(e.target.value);
-                  if (!e.target.value) setEvPlatoon('');
-                }}
-                className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm text-[#0F172A] disabled:bg-[#F1F5F9] disabled:text-[#94A3B8]"
-              >
-                <option value="">כל הפלוגות</option>
-                {COMPANIES.map((p) => (
-                  <option key={p} value={String(p)}>
-                    פלוגה {p}
-                  </option>
-                ))}
-              </select>
-            </div>
+          {/* Unit Assignment Row (no battalion numbers) */}
+          <div className={`grid grid-cols-1 gap-3 ${unitCfg.singleCompany ? 'sm:grid-cols-1' : 'sm:grid-cols-2'}`}>
+            {!unitCfg.singleCompany && (
+              <div>
+                <label
+                  htmlFor="manualEvCompany"
+                  className="mb-1 block text-xs font-medium text-[#0F172A]"
+                >
+                  שיוך לפלוגה
+                </label>
+                <select
+                  id="manualEvCompany"
+                  value={evCompany}
+                  onChange={(e) => {
+                    setEvCompany(e.target.value);
+                    if (!e.target.value) setEvPlatoon('');
+                  }}
+                  className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm text-[#0F172A]"
+                >
+                  <option value="">כל הפלוגות</option>
+                  {companies.map((p) => (
+                    <option key={p} value={String(p)}>
+                      פלוגה {p}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
 
             <div>
               <label
                 htmlFor="manualEvPlatoon"
                 className="mb-1 block text-xs font-medium text-[#0F172A]"
               >
-                מחלקה
+                שיוך למחלקה
               </label>
               <select
                 id="manualEvPlatoon"
                 value={evPlatoon}
-                disabled={!evCompany}
+                disabled={!unitCfg.singleCompany && !evCompany}
                 onChange={(e) => setEvPlatoon(e.target.value)}
                 className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm text-[#0F172A] disabled:bg-[#F1F5F9] disabled:text-[#94A3B8]"
               >
                 <option value="">כל המחלקות</option>
-                {PLATOONS.map((m) => (
+                {platoons.map((m) => (
                   <option key={m} value={String(m)}>
                     מחלקה {m}
                   </option>

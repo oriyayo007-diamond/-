@@ -14,7 +14,9 @@ import { useHelp } from './HelpContext';
 import { IdMappingReference } from './IdMappingReference';
 import { MobileThumb } from './MobileThumb';
 import { ScenariosAndFaqView } from './ScenariosAndFaqView';
+import { ShareAppButtons } from './ShareAppButtons';
 import { TrainingDeckModal } from './TrainingDeckModal';
+import { UnitDeployGuideSection } from './UnitDeployGuideSection';
 
 function matchesQuery(topic: HelpTopic, rawQuery: string): boolean {
   const q = rawQuery.trim().toLowerCase();
@@ -109,16 +111,17 @@ export function HelpModal() {
           isDesktop ? 'max-w-5xl' : 'max-w-3xl'
         }`}
       >
-        {/* Header — strictly "מדריך" + subtle Training Deck launcher */}
-        <div className="flex items-center justify-between gap-2 border-b border-[#E2E8F0] bg-white px-4 py-3 sm:px-6">
+        {/* Header — strictly "מדריך" + Training Deck + Share App buttons */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] bg-white px-4 py-3 sm:px-6">
           <h2 id="help-modal-title" className="text-base font-bold text-[#0F172A] sm:text-lg">
             מדריך
           </h2>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+            <ShareAppButtons compact />
             <button
               type="button"
               onClick={() => setDeckOpen(true)}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#1B365D] bg-white px-3 text-xs font-semibold text-[#1B365D] transition-colors hover:bg-[#EEF2F7]"
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#1B365D] bg-white px-3 text-xs font-semibold text-[#1B365D] transition-colors hover:bg-[#EEF2F7]"
             >
               <Presentation className="h-3.5 w-3.5" aria-hidden="true" />
               מצגת הדרכה
@@ -388,6 +391,12 @@ export function HelpModal() {
                 {selectedTopic.id === 'id-mapping-policy' && (
                   <div className="sm:col-span-12">
                     <IdMappingReference />
+                  </div>
+                )}
+
+                {selectedTopic.id === 'admin-separate-unit' && (
+                  <div className="sm:col-span-12">
+                    <UnitDeployGuideSection compact />
                   </div>
                 )}
               </div>

@@ -7,6 +7,7 @@ import {
   BackupSettings,
   BackupSnapshot,
   DashboardData,
+  DemoRoleOptionId,
   ExportFormat,
   ManagedUser,
   RequestType,
@@ -26,6 +27,17 @@ import {
   saveBackendConfig,
 } from './lib/backend';
 import {
+  demoDispatch,
+  enterDemoAsRole,
+  getDemoWebhookLog,
+  loadDemoBackupHistory,
+  loadDemoBackupSettings,
+  recordDemoBackupSnapshot,
+  resetDemoStore,
+  restoreDemoFromSnapshot,
+  saveDemoBackupSettings,
+} from './lib/demoStore';
+import {
   createBackupSnapshot,
   isDailyBackupDue,
   loadBackupHistory,
@@ -36,6 +48,7 @@ import {
 import { roleLabel } from './lib/dateUtils';
 import { formatUnitLabel } from './lib/unitUtils';
 import { LoginView } from './components/LoginView';
+import { DemoBanner } from './components/DemoBanner';
 import { SoldierView } from './components/SoldierView';
 import { CommanderView } from './components/CommanderView';
 import { MedicView } from './components/MedicView';
@@ -163,8 +176,8 @@ export default function App() {
   }, [toast]);
 
   const refreshWebhookLog = useCallback(() => {
-    setWebhookLog(getWebhookLog());
-  }, []);
+    setWebhookLog(session?.isDemo ? getDemoWebhookLog() : getWebhookLog());
+  }, [session?.isDemo]);
 
   useEffect(() => {
     refreshWebhookLog();
@@ -194,14 +207,16 @@ export default function App() {
   );
 
   const loadManagedUsers = useCallback(
-    async (userId: string, pin: string, overrideConfig?: BackendConfig) => {
+    async (userId: string, pin: string, overrideConfig?: BackendConfig, isDemo?: boolean) => {
       setUsersLoading(true);
       try {
-        const list = await callBackend<ManagedUser[]>(
-          'listUsers',
-          { userId, pin },
-          overrideConfig ?? config
-        );
+        const list = isDemo
+          ? demoDispatch<ManagedUser[]>('listUsers', { userId, pin })
+          : await callBackend<ManagedUser[]>(
+              'listUsers',
+              { userId, pin },
+              overrideConfig ?? config
+            );
         setManagedUsers(list);
       } catch (err) {
         notify(
@@ -221,22 +236,24 @@ export default function App() {
       if (!target) return;
       setRefreshing(true);
       try {
-        const data = await callBackend<DashboardData>(
-          'loginAndFetch',
-          { userId: target.userId, pin: target.pin },
-          overrideConfig ?? config
-        );
+        const data = target.isDemo
+          ? demoDispatch<DashboardData>('loginAndFetch', { userId: target.userId })
+          : await callBackend<DashboardData>(
+              'loginAndFetch',
+              { userId: target.userId, pin: target.pin },
+              overrideConfig ?? config
+            );
         setSession({
           ...target,
           role: data.role,
           initials: data.initials,
           data,
-          mode: (overrideConfig ?? config).mode,
+          mode: target.isDemo ? 'local' : (overrideConfig ?? config).mode,
         });
         if (data.role === 'אדמין') {
-          await loadManagedUsers(target.userId, target.pin, overrideConfig);
+          await loadManagedUsers(target.userId, target.pin, overrideConfig, target.isDemo);
         }
-        refreshWebhookLog();
+        setWebhookLog(target.isDemo ? getDemoWebhookLog() : getWebhookLog());
       } catch (err) {
         notify(
           err instanceof Error ? err.message : 'שגיאה ברענון הנתונים',
@@ -246,7 +263,7 @@ export default function App() {
         setRefreshing(false);
       }
     },
-    [config, loadManagedUsers, notify, refreshWebhookLog, session]
+    [config, loadManagedUsers, notify, session]
   );
 
   async function handleLogin(userId: string, pin: string) {
@@ -265,20 +282,68 @@ export default function App() {
         initials: data.initials,
         data,
         mode: config.mode,
+        isDemo: false,
       });
+      setBackupSettings(loadBackupSettings());
+      setBackupHistory(loadBackupHistory());
       setActiveTab(getDefaultTabForRole(data.role));
       if (data.role === 'אדמין') {
-        await loadManagedUsers(userId.trim(), pin);
+        await loadManagedUsers(userId.trim(), pin, undefined, false);
       } else {
         setManagedUsers([]);
       }
-      refreshWebhookLog();
+      setWebhookLog(getWebhookLog());
       notify(`התחברת בהצלחה כ${roleLabel(data.role)}`);
     } catch (err) {
       setLoginError(err instanceof Error ? err.message : 'שגיאת התחברות');
     } finally {
       setLoginLoading(false);
     }
+  }
+
+  function handleEnterDemo(roleId: DemoRoleOptionId) {
+    setLoginError('');
+    setShowIntegration(false);
+    const demoSession = enterDemoAsRole(roleId);
+    setSession(demoSession);
+    setActiveTab(getDefaultTabForRole(demoSession.role));
+    setBackupSettings(loadDemoBackupSettings());
+    setBackupHistory(loadDemoBackupHistory());
+    setWebhookLog(getDemoWebhookLog());
+    if (demoSession.role === 'אדמין') {
+      setManagedUsers(demoDispatch<ManagedUser[]>('listUsers', { userId: demoSession.userId }));
+    } else {
+      setManagedUsers([]);
+    }
+    notify(`נכנסת למצב DEMO (ארגז חול מבודד) כ${roleLabel(demoSession.role)}`);
+  }
+
+  function handleResetDemo() {
+    if (!session?.isDemo) return;
+    resetDemoStore();
+    const currentOptId =
+      session.role === 'אדמין'
+        ? 'admin'
+        : session.role === 'חופל'
+        ? 'medic'
+        : session.role === 'אחראי_תורנויות'
+        ? 'duty'
+        : session.role === 'מפ'
+        ? 'company'
+        : session.role === 'ממ'
+        ? 'platoon'
+        : session.role === 'מפקד_ישיר'
+        ? 'squad'
+        : 'soldier';
+    const nextSession = enterDemoAsRole(currentOptId);
+    setSession(nextSession);
+    setBackupSettings(loadDemoBackupSettings());
+    setBackupHistory(loadDemoBackupHistory());
+    setWebhookLog(getDemoWebhookLog());
+    if (nextSession.role === 'אדמין') {
+      setManagedUsers(demoDispatch<ManagedUser[]>('listUsers', { userId: nextSession.userId }));
+    }
+    notify('נתוני ה-DEMO בארגז החול אופסו לברירת המחדל');
   }
 
   function handleLogout() {
@@ -288,31 +353,39 @@ export default function App() {
     setMenuOpen(false);
     setAdminMenuOpen(false);
     setShowIntegration(false);
+    setBackupSettings(loadBackupSettings());
+    setBackupHistory(loadBackupHistory());
+    setWebhookLog(getWebhookLog());
   }
 
   async function handleSetUserPin(targetUserId: string, newPin: string) {
     if (!session) return;
     try {
-      await callBackend(
-        'setUserPin',
-        {
-          adminId: session.userId,
-          adminPin: session.pin,
-          userId: session.userId,
-          pin: session.pin,
-          targetUserId,
-          newPin,
-        },
-        config
-      );
-      const isSelf =
-        targetUserId.trim().toLowerCase().replace(/[\s_-]+/g, '') ===
-        session.userId.trim().toLowerCase().replace(/[\s_-]+/g, '');
-      const nextPin = isSelf ? newPin : session.pin;
-      if (isSelf) {
-        setSession({ ...session, pin: newPin });
+      if (session.isDemo) {
+        demoDispatch('setUserPin', { adminId: session.userId, targetUserId, newPin });
+        await loadManagedUsers(session.userId, session.pin, undefined, true);
+      } else {
+        await callBackend(
+          'setUserPin',
+          {
+            adminId: session.userId,
+            adminPin: session.pin,
+            userId: session.userId,
+            pin: session.pin,
+            targetUserId,
+            newPin,
+          },
+          config
+        );
+        const isSelf =
+          targetUserId.trim().toLowerCase().replace(/[\s_-]+/g, '') ===
+          session.userId.trim().toLowerCase().replace(/[\s_-]+/g, '');
+        const nextPin = isSelf ? newPin : session.pin;
+        if (isSelf) {
+          setSession({ ...session, pin: newPin });
+        }
+        await loadManagedUsers(session.userId, nextPin, undefined, false);
       }
-      await loadManagedUsers(session.userId, nextPin);
       notify(`הסיסמה (PIN) של ${targetUserId} עודכנה בהצלחה`);
     } catch (err) {
       notify(err instanceof Error ? err.message : 'שגיאה בעדכון סיסמה', 'error');
@@ -330,16 +403,21 @@ export default function App() {
   }) {
     if (!session) return;
     try {
-      await callBackend(
-        'upsertUser',
-        {
-          adminId: session.userId,
-          adminPin: session.pin,
-          ...payload,
-        },
-        config
-      );
-      await loadManagedUsers(session.userId, session.pin);
+      if (session.isDemo) {
+        demoDispatch('upsertUser', { adminId: session.userId, ...payload });
+        await loadManagedUsers(session.userId, session.pin, undefined, true);
+      } else {
+        await callBackend(
+          'upsertUser',
+          {
+            adminId: session.userId,
+            adminPin: session.pin,
+            ...payload,
+          },
+          config
+        );
+        await loadManagedUsers(session.userId, session.pin, undefined, false);
+      }
       if (payload.targetUserId.trim().toLowerCase() === session.userId.trim().toLowerCase()) {
         await refreshDashboard(session);
       }
@@ -357,15 +435,17 @@ export default function App() {
     if (!session || session.role !== 'אדמין') {
       throw new Error('פעולה זו זמינה לאדמין בלבד.');
     }
-    const result = await callBackend<UnitResetResult>(
-      'resetUnitData',
-      {
-        adminId: session.userId,
-        adminPin: session.pin,
-        ...payload,
-      },
-      config
-    );
+    const result = session.isDemo
+      ? demoDispatch<UnitResetResult>('resetUnitData', { adminId: session.userId, ...payload })
+      : await callBackend<UnitResetResult>(
+          'resetUnitData',
+          {
+            adminId: session.userId,
+            adminPin: session.pin,
+            ...payload,
+          },
+          config
+        );
     await refreshDashboard(session);
     notify(
       `איפוס מסגרת ${result.unitCode} הושלם (${result.deletedRequests} בקשות, ${result.deletedTracking} מעקבים, ${result.releasedSlots} סלוטים)`
@@ -376,16 +456,21 @@ export default function App() {
   async function handleDeleteUser(targetUserId: string) {
     if (!session) return;
     try {
-      await callBackend(
-        'deleteUser',
-        {
-          adminId: session.userId,
-          adminPin: session.pin,
-          targetUserId,
-        },
-        config
-      );
-      await loadManagedUsers(session.userId, session.pin);
+      if (session.isDemo) {
+        demoDispatch('deleteUser', { adminId: session.userId, targetUserId });
+        await loadManagedUsers(session.userId, session.pin, undefined, true);
+      } else {
+        await callBackend(
+          'deleteUser',
+          {
+            adminId: session.userId,
+            adminPin: session.pin,
+            targetUserId,
+          },
+          config
+        );
+        await loadManagedUsers(session.userId, session.pin, undefined, false);
+      }
       notify(`החשבון ${targetUserId} הוסר`);
     } catch (err) {
       notify(err instanceof Error ? err.message : 'שגיאה במחיקת חשבון', 'error');
@@ -442,29 +527,40 @@ export default function App() {
           requests: target.data.requests || [],
           tracking: target.data.tracking || [],
           slots: target.data.slots || [],
-          webhookLog: getWebhookLog(),
+          webhookLog: target.isDemo ? getDemoWebhookLog() : getWebhookLog(),
         });
-        const { entry, updatedSettings } = await runAndPersistBackup({
-          snapshot,
-          settings: currentSettings,
-          backendConfig: config,
-          adminId: target.userId,
-          adminPin: target.pin,
-          downloadFiles,
-        });
-        setBackupSettings(updatedSettings);
-        setBackupHistory(loadBackupHistory());
-        if (entry.destinations.email === 'error') {
-          notify(
-            `הגיבוי נשמר מקומית, אך שליחת הדוא״ל נכשלה: ${entry.emailError || 'שגיאה'}`,
-            'error'
+        if (target.isDemo) {
+          const { updatedSettings } = recordDemoBackupSnapshot(
+            snapshot,
+            currentSettings,
+            downloadFiles
           );
+          setBackupSettings(updatedSettings);
+          setBackupHistory(loadDemoBackupHistory());
+          notify('גיבוי דמו נשמר בתוך ארגז החול המבודד');
         } else {
-          notify(
-            trigger === 'auto_daily'
-              ? 'גיבוי יומי אוטומטי הושלם ונשמר בהיסטוריה'
-              : 'גיבוי וכפילות קבצים הושלמו בהצלחה'
-          );
+          const { entry, updatedSettings } = await runAndPersistBackup({
+            snapshot,
+            settings: currentSettings,
+            backendConfig: config,
+            adminId: target.userId,
+            adminPin: target.pin,
+            downloadFiles,
+          });
+          setBackupSettings(updatedSettings);
+          setBackupHistory(loadBackupHistory());
+          if (entry.destinations.email === 'error') {
+            notify(
+              `הגיבוי נשמר מקומית, אך שליחת הדוא״ל נכשלה: ${entry.emailError || 'שגיאה'}`,
+              'error'
+            );
+          } else {
+            notify(
+              trigger === 'auto_daily'
+                ? 'גיבוי יומי אוטומטי הושלם ונשמר בהיסטוריה'
+                : 'גיבוי וכפילות קבצים הושלמו בהצלחה'
+            );
+          }
         }
       } catch (err) {
         notify(err instanceof Error ? err.message : 'שגיאה בביצוע הגיבוי', 'error');
@@ -475,10 +571,11 @@ export default function App() {
     [backupSettings, config, managedUsers, notify, session]
   );
 
-  // Trigger automatic daily backup when admin (oriyayo007) signs in and today's backup is due
+  // Trigger automatic daily backup when real admin signs in and today's backup is due (never in DEMO)
   useEffect(() => {
     if (
       session?.role === 'אדמין' &&
+      !session.isDemo &&
       !backupRunning &&
       managedUsers.length > 0 &&
       isDailyBackupDue(backupSettings)
@@ -488,6 +585,12 @@ export default function App() {
   }, [session, backupSettings, backupRunning, managedUsers, executeBackup]);
 
   function handleSaveBackupSettings(next: BackupSettings) {
+    if (session?.isDemo) {
+      saveDemoBackupSettings(next);
+      setBackupSettings(next);
+      notify('הגדרות גיבוי הדמו נשמרו בארגז החול');
+      return;
+    }
     saveBackupSettings(next);
     setBackupSettings(next);
     notify('הגדרות הגיבוי היומי נשמרו');
@@ -496,6 +599,12 @@ export default function App() {
   async function handleRestoreSnapshot(snapshot: BackupSnapshot) {
     if (!session || session.role !== 'אדמין') return;
     try {
+      if (session.isDemo) {
+        restoreDemoFromSnapshot(snapshot.data);
+        await refreshDashboard(session);
+        notify('נתוני ארגז החול שוחזרו מנקודת הגיבוי');
+        return;
+      }
       if (config.mode === 'local') {
         restoreLocalFromSnapshot(snapshot.data);
         logSecurityEvent(
@@ -525,18 +634,17 @@ export default function App() {
     if (!session) return;
     setSubmittingReq(true);
     try {
-      const res = await callBackend<{ reqId: string }>(
-        'submitRequest',
-        {
-          userId: session.userId,
-          pin: session.pin,
-          soldierId: payload.soldierId,
-          channel: 'WebForm',
-          requestType: payload.requestType,
-          constraints: payload.constraints,
-        },
-        config
-      );
+      const reqPayload = {
+        userId: session.userId,
+        pin: session.pin,
+        soldierId: payload.soldierId,
+        channel: 'WebForm',
+        requestType: payload.requestType,
+        constraints: payload.constraints,
+      };
+      const res = session.isDemo
+        ? demoDispatch<{ reqId: string }>('submitRequest', reqPayload)
+        : await callBackend<{ reqId: string }>('submitRequest', reqPayload, config);
       notify(`בקשה ${res.reqId} נקלטה ונשלחה לאישור מפקד`);
       await refreshDashboard();
     } catch (err) {
@@ -550,16 +658,19 @@ export default function App() {
     if (!session) return;
     setBusyReqId(reqId);
     try {
-      const res = await callBackend<{ slotDate: string; slotTime: string }>(
-        'approveRequest',
-        {
-          userId: session.userId,
-          pin: session.pin,
-          reqId,
-          ...(slotId ? { slotId } : {}),
-        },
-        config
-      );
+      const reqPayload = {
+        userId: session.userId,
+        pin: session.pin,
+        reqId,
+        ...(slotId ? { slotId } : {}),
+      };
+      const res = session.isDemo
+        ? demoDispatch<{ slotDate: string; slotTime: string }>('approveRequest', reqPayload)
+        : await callBackend<{ slotDate: string; slotTime: string }>(
+            'approveRequest',
+            reqPayload,
+            config
+          );
       notify(`אושר ושובץ לתאריך ${res.slotDate} בשעה ${res.slotTime}`);
       await refreshDashboard();
     } catch (err) {
@@ -573,11 +684,9 @@ export default function App() {
     if (!session) return;
     setBusyReqId(reqId);
     try {
-      await callBackend(
-        'rejectRequest',
-        { userId: session.userId, pin: session.pin, reqId },
-        config
-      );
+      const reqPayload = { userId: session.userId, pin: session.pin, reqId };
+      if (session.isDemo) demoDispatch('rejectRequest', reqPayload);
+      else await callBackend('rejectRequest', reqPayload, config);
       notify(`בקשה ${reqId} נדחתה`);
       await refreshDashboard();
     } catch (err) {
@@ -590,11 +699,9 @@ export default function App() {
   async function handleAddSlot(payload: { date: string; startTime: string; endTime: string }) {
     if (!session) return;
     try {
-      await callBackend(
-        'addAvailabilitySlot',
-        { userId: session.userId, pin: session.pin, ...payload },
-        config
-      );
+      const reqPayload = { userId: session.userId, pin: session.pin, ...payload };
+      if (session.isDemo) demoDispatch('addAvailabilitySlot', reqPayload);
+      else await callBackend('addAvailabilitySlot', reqPayload, config);
       notify('סלוט זמינות נוסף בהצלחה');
       await refreshDashboard();
     } catch (err) {
@@ -605,11 +712,9 @@ export default function App() {
   async function handleDeleteSlot(slotId: string) {
     if (!session) return;
     try {
-      await callBackend(
-        'deleteSlot',
-        { userId: session.userId, pin: session.pin, slotId },
-        config
-      );
+      const reqPayload = { userId: session.userId, pin: session.pin, slotId };
+      if (session.isDemo) demoDispatch('deleteSlot', reqPayload);
+      else await callBackend('deleteSlot', reqPayload, config);
       notify(`סלוט ${slotId} הוסר`);
       await refreshDashboard();
     } catch (err) {
@@ -626,15 +731,9 @@ export default function App() {
   }) {
     if (!session) return;
     try {
-      await callBackend(
-        'updateFollowUp',
-        {
-          userId: session.userId,
-          pin: session.pin,
-          ...payload,
-        },
-        config
-      );
+      const reqPayload = { userId: session.userId, pin: session.pin, ...payload };
+      if (session.isDemo) demoDispatch('updateFollowUp', reqPayload);
+      else await callBackend('updateFollowUp', reqPayload, config);
       notify('רשומת המעקב עודכנה');
       await refreshDashboard();
     } catch (err) {
@@ -645,15 +744,10 @@ export default function App() {
   async function handleExport(format: ExportFormat): Promise<string> {
     if (!session) return '';
     try {
-      const text = await callBackend<string>(
-        'exportMilitary',
-        {
-          userId: session.userId,
-          pin: session.pin,
-          format,
-        },
-        config
-      );
+      const reqPayload = { userId: session.userId, pin: session.pin, format };
+      const text = session.isDemo
+        ? demoDispatch<string>('exportMilitary', reqPayload)
+        : await callBackend<string>('exportMilitary', reqPayload, config);
       notify('הייצוא הופק בהצלחה');
       return text;
     } catch (err) {
@@ -803,7 +897,7 @@ export default function App() {
 
             {isDesktop ? (
               <>
-                {isAdmin && (
+                {isAdmin && !session?.isDemo && (
                   <button
                     type="button"
                     onClick={() => setShowIntegration(true)}
@@ -956,7 +1050,7 @@ export default function App() {
                 )}
 
                 <div className="flex flex-wrap items-center gap-2 border-t border-[#F1F5F9] pt-2.5">
-                  {isAdmin && (
+                  {isAdmin && !session?.isDemo && (
                     <button
                       type="button"
                       onClick={() => {
@@ -1000,6 +1094,16 @@ export default function App() {
         )}
       </header>
 
+      {/* Calm DEMO Sandbox Banner */}
+      {session?.isDemo && (
+        <DemoBanner
+          currentUserId={session.userId}
+          onSwitchRole={handleEnterDemo}
+          onResetDemo={handleResetDemo}
+          onExitDemo={handleLogout}
+        />
+      )}
+
       {/* Main Content */}
       <main id="top" className="pb-14">
         {!session ? (
@@ -1008,6 +1112,7 @@ export default function App() {
             loading={loginLoading}
             error={loginError}
             onLogin={handleLogin}
+            onEnterDemo={handleEnterDemo}
           />
         ) : (
           <div className="mx-auto max-w-[1200px] space-y-5 px-4 py-4 sm:px-6 sm:py-6">
@@ -1028,7 +1133,13 @@ export default function App() {
                   <span aria-hidden="true">·</span>
                   <span>{roleLabel(session.role)}</span>
                   <span aria-hidden="true">·</span>
-                  <span>{config.mode === 'live' ? 'חי (Apps Script)' : 'מצב מקומי'}</span>
+                  <span>
+                    {session.isDemo
+                      ? 'מצב DEMO (ארגז חול מבודד)'
+                      : config.mode === 'live'
+                      ? 'חי (Apps Script)'
+                      : 'מצב מקומי'}
+                  </span>
                 </div>
               </div>
             )}
@@ -1069,7 +1180,7 @@ export default function App() {
                 tracking={session.data.tracking || []}
                 slots={session.data.slots || []}
                 initialsMap={session.data.initialsMap}
-                isLocalMode={config.mode === 'local'}
+                isLocalMode={session.isDemo ? true : config.mode === 'local'}
                 busyReqId={busyReqId}
                 onAddSlot={handleAddSlot}
                 onDeleteSlot={handleDeleteSlot}
@@ -1105,6 +1216,8 @@ export default function App() {
                 onSaveBackupSettings={handleSaveBackupSettings}
                 onRunBackupNow={(downloadFiles) => executeBackup('manual', downloadFiles)}
                 onRestoreSnapshot={handleRestoreSnapshot}
+                isDemoMode={Boolean(session.isDemo)}
+                onOpenServerModal={() => setShowIntegration(true)}
               />
             )}
 
@@ -1115,8 +1228,8 @@ export default function App() {
       {/* Global Footer: developer attribution & license symbols */}
       <AppFooter />
 
-      {/* Integration & Deployment Modal — ADMIN only, locked with login password */}
-      {showIntegration && isAdmin && session && (
+      {/* Integration & Deployment Modal — real ADMIN only, locked with login password */}
+      {showIntegration && isAdmin && session && !session.isDemo && (
         <IntegrationModal
           config={config}
           webhookLog={webhookLog}

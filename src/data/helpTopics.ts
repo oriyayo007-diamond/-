@@ -14,7 +14,8 @@ export type HelpTopicId =
   | 'admin-users'
   | 'admin-backup'
   | 'admin-security'
-  | 'admin-server';
+  | 'admin-server'
+  | 'admin-separate-unit';
 
 export interface HelpTopic {
   id: HelpTopicId;
@@ -39,7 +40,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       'אם אינך זוכר את התבנית, פתח את ״הרכבת מזהה לפי גדוד / פלוגה / מחלקה״ מתחת לכפתור הכניסה.',
       'הזן את הסיסמה האישית (PIN) ולחץ ״התחבר״. לאחר הכניסה נפתחת אוטומטית לשונית התפקיד שלך (ובחשבון אדמין — מסך חופ״ל).',
     ],
-    tip: 'אין להזין שם מלא או מספר אישי במזהה — המערכת פועלת במבנה אנונימי (בלמ״ס).',
+    tip: 'אין להזין שם מלא או מספר אישי במזהה — המערכת פועלת במבנה אנונימי (בלמ״ס). להיכרות מהירה ללא סיסמה ניתן להשתמש בכפתור ״כניסה למצב DEMO״ שבארגז חול מבודד.',
   },
   {
     id: 'install-pwa',
@@ -211,6 +212,21 @@ export const HELP_TOPICS: HelpTopic[] = [
       'להפעלת סנכרון אוטומטי ליומן Google: הרץ פעם אחת את setupAutoCalendarSyncTrigger בעורך Apps Script ואשר הרשאה, ולאחר מכן פרוס New version.',
     ],
     tip: 'המערכת חוסמת כתובות שרת שאינן שייכות ל-Google Apps Script למניעת התחזות.',
+  },
+  {
+    id: 'admin-separate-unit',
+    audience: 'admin',
+    title: 'התקנה ליחידה נפרדת וחשבון Admin חדש',
+    shortDesc: 'הקמת מאגר Google נפרד, קוד Code.gs וחשבון Admin עצמאי לכל יחידה.',
+    roleHint: 'אדמין בלבד · הפרדת מאגרים',
+    steps: [
+      'התחברו לחשבון Google ייעודי של היחידה החדשה (נפרד לחלוטין מחשבון היחידה הקיימת) וצרו גיליון Google Sheets חדש וריק.',
+      'פתחו את לשונית ״התקנה ליחידה נפרדת״ בממשק האדמין, הזינו מזהה Admin ו-PIN חדשים והעתיקו את קוד Code.gs המותאם אל Extensions → Apps Script.',
+      'שמרו, הריצו פעם אחת את initDatabase ואשרו הרשאות, ולאחר מכן בצעו Deploy → New deployment מסוג Web App (Execute as: Me | Who has access: Anyone).',
+      'העתיקו את כתובת ה-/exec החדשה והדביקו אותה בחלון חיבור השרת הנעול באפליקציה של היחידה החדשה (למשל ב-GitHub Pages משוכפל תחת החשבון של היחידה).',
+      'הגדירו ADMIN_BACKUP_EMAIL ב-Script Properties והריצו setupAutoCalendarSyncTrigger כך שהגיבוי היומי וסנכרון היומן יפעלו אך ורק בחשבון Google של היחידה החדשה.',
+    ],
+    tip: 'אין לשתף סיסמאות Admin או כתובות /exec בין יחידות. כל יחידה שומרת רשימת זיהוי סגורה, דפדפן עבודה וגיבויים נפרדים.',
   },
 ];
 

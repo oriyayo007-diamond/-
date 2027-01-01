@@ -71,6 +71,7 @@ export interface AuthSession {
   initials?: string;
   data: DashboardData;
   mode: BackendMode;
+  isDemo?: boolean;
 }
 
 export interface WebhookEvent {
@@ -92,6 +93,15 @@ export interface BackendConfig {
   mode: BackendMode;
   scriptUrl: string;
 }
+
+export type DemoRoleOptionId =
+  | 'soldier'
+  | 'squad'
+  | 'platoon'
+  | 'company'
+  | 'medic'
+  | 'duty'
+  | 'admin';
 
 export interface DemoAccount {
   userId: string;

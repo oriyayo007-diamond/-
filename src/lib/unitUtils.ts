@@ -1,3 +1,5 @@
+import { loadUnitStructureConfig, UnitStructureConfig } from './unitStructure';
+
 export const BATTALIONS = [1, 2, 3] as const;
 export const COMPANIES = [1, 2, 3, 4, 5] as const;
 export const platoons = [1, 2, 3, 4, 5] as const;
@@ -23,38 +25,74 @@ export interface ParsedUnitId {
   battalion?: BattalionNum;
   company?: CompanyNum;
   platoon?: PlatoonNum;
-  unitPrefix: string; // e.g., "121", "12", "1"
-  suffix?: string; // e.g., "MP", "MM", "C", "H", "T", "04"
+  unitPrefix: string; // e.g. "21", "2", "1" (or legacy "121")
+  suffix?: string; // e.g. "MP", "MM", "C", "H", "T", "04"
+  isSingleCompanyStyle?: boolean;
   isValid: boolean;
 }
 
-// New compact format: [battalion][company?][platoon?][MP|MM|C|H|T] or [digits]-[soldierNum]
-// Examples: 12MP, 121MM, 12H, 121C, 12T, 1T, 121-04
-const COMPACT_ROLE_REGEX = /^([1-3])(?:([1-5])(?:([1-5]))?)?(MP|MM|C|H|T)$/i;
-const COMPACT_UNIT_OR_SOLDIER_REGEX = /^([1-3])(?:([1-5])(?:([1-5]))?)?(?:-([A-Z0-9]+))?$/i;
-
-// Legacy G#P#M# format kept for backward compatibility with existing Sheets rows
-const LEGACY_UNIT_REGEX = /^G([1-3])(?:P([1-5]))?(?:M([1-5]))?(?:-([A-Z0-9]+))?$/i;
-
 const COMPACT_ROLE_SET = new Set(['MP', 'MM', 'C', 'H', 'T']);
 
+// Single-company short role IDs: MP, H, T, MM, C (no digits)
+const SINGLE_COMPANY_ROOT_ROLE_REGEX = /^(MP|MM|C|H|T)$/i;
+// Single-company platoon role IDs: 1MM, 2C, 1H, 1T, 1MP
+const SINGLE_COMPANY_PLATOON_ROLE_REGEX = /^([1-5])(MM|C|H|T|MP)$/i;
+// Single-company soldier IDs: 1-04, 2-12
+const SINGLE_COMPANY_SOLDIER_REGEX = /^([1-5])-([A-Z0-9]+)$/i;
+
+// Battalion-free multi-company role IDs: 2MP, 2H, 2T, 21MM, 21C, 21H, 21T
+const NO_BATTALION_COMPANY_ROLE_REGEX = /^([1-5])(MP|H|T)$/i;
+const NO_BATTALION_PLATOON_ROLE_REGEX = /^([1-5])([1-5])(MM|C|H|T|MP)$/i;
+const NO_BATTALION_SOLDIER_REGEX = /^([1-5])([1-5])?-([A-Z0-9]+)$/i;
+
+// Legacy 3-digit compact format (kept for backward compatibility with existing records/demo data)
+// Examples: 12MP, 12H, 12T, 121MM, 121C, 121-04
+const LEGACY_COMPACT_COMPANY_ROLE_REGEX = /^([1-3])([1-5])(MP|H|T)$/i;
+const LEGACY_COMPACT_PLATOON_ROLE_REGEX = /^([1-3])([1-5])([1-5])(MM|C|H|T|MP)$/i;
+const LEGACY_COMPACT_SOLDIER_REGEX = /^([1-3])([1-5])([1-5])-([A-Z0-9]+)$/i;
+const LEGACY_UNIT_REGEX = /^G([1-3])(?:P([1-5]))?(?:M([1-5]))?(?:-([A-Z0-9]+))?$/i;
+
+// Pure unit scope digits (1 digit: company or single-company platoon; 2 digits: company+platoon; 3 digits: legacy)
+const SCOPE_ONE_DIGIT_REGEX = /^([1-5])$/;
+const SCOPE_TWO_DIGITS_REGEX = /^([1-5])([1-5])$/;
+const SCOPE_THREE_DIGITS_REGEX = /^([1-3])([1-5])([1-5])$/;
+
+/**
+ * Builds a compact unit/user ID without battalion digits.
+ * - Single-company mode: MP, H, T, 1MM, 1C, 1-04
+ * - Multi-company mode (no battalion): 2MP, 2H, 2T, 21MM, 21C, 21-04
+ */
 export function buildUnitCode(
-  battalion?: number | '',
   company?: number | '',
   platoon?: number | '',
-  suffix?: string
+  suffix?: string,
+  configOverride?: UnitStructureConfig
 ): string {
+  const cfg = configOverride || loadUnitStructureConfig();
+  const cleanSuffix = (suffix || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+
   let code = '';
-  if (battalion && battalion >= 1 && battalion <= 3) {
-    code += `${battalion}`;
-    if (company && company >= 1 && company <= 5) {
-      code += `${company}`;
-      if (platoon && platoon >= 1 && platoon <= 5) {
-        code += `${platoon}`;
+  if (cfg.singleCompany) {
+    if (platoon && platoon >= 1 && platoon <= 5) {
+      code += `${platoon}`;
+    }
+    if (cleanSuffix) {
+      if (COMPACT_ROLE_SET.has(cleanSuffix)) {
+        // MP, H, T remain ultra-compact in single-company mode when no platoon is chosen
+        return code ? `${code}${cleanSuffix}` : cleanSuffix;
       }
+      return code ? `${code}-${cleanSuffix}` : cleanSuffix;
+    }
+    return code;
+  }
+
+  // Multi-company mode (no battalion!)
+  if (company && company >= 1 && company <= 5) {
+    code += `${company}`;
+    if (platoon && platoon >= 1 && platoon <= 5) {
+      code += `${platoon}`;
     }
   }
-  const cleanSuffix = (suffix || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (code && cleanSuffix) {
     if (COMPACT_ROLE_SET.has(cleanSuffix)) {
       return `${code}${cleanSuffix}`;
@@ -64,51 +102,19 @@ export function buildUnitCode(
   return code;
 }
 
-export function parseUnitId(input?: string | null): ParsedUnitId {
+export function parseUnitId(
+  input?: string | null,
+  configOverride?: UnitStructureConfig
+): ParsedUnitId {
   const raw = String(input || '').trim();
   const normalized = raw.toUpperCase();
-
-  // 1) Compact role format: 12MP, 121MM, 12H, 121C, 12T
-  const roleMatch = normalized.match(COMPACT_ROLE_REGEX);
-  if (roleMatch) {
-    const battalion = Number(roleMatch[1]) as BattalionNum;
-    const company = roleMatch[2] ? (Number(roleMatch[2]) as CompanyNum) : undefined;
-    const platoon = roleMatch[3] ? (Number(roleMatch[3]) as PlatoonNum) : undefined;
-    const suffix = roleMatch[4].toUpperCase();
-    const unitPrefix = `${battalion}${company ?? ''}${platoon ?? ''}`;
-    return {
-      raw,
-      normalized,
-      battalion,
-      company,
-      platoon,
-      unitPrefix,
-      suffix,
-      isValid: true,
-    };
+  if (!normalized) {
+    return { raw, normalized, unitPrefix: '', isValid: false };
   }
 
-  // 2) Compact unit scope or soldier ID: 1, 12, 121, 121-04
-  const compactMatch = normalized.match(COMPACT_UNIT_OR_SOLDIER_REGEX);
-  if (compactMatch) {
-    const battalion = Number(compactMatch[1]) as BattalionNum;
-    const company = compactMatch[2] ? (Number(compactMatch[2]) as CompanyNum) : undefined;
-    const platoon = compactMatch[3] ? (Number(compactMatch[3]) as PlatoonNum) : undefined;
-    const suffix = compactMatch[4] || undefined;
-    const unitPrefix = `${battalion}${company ?? ''}${platoon ?? ''}`;
-    return {
-      raw,
-      normalized,
-      battalion,
-      company,
-      platoon,
-      unitPrefix,
-      suffix,
-      isValid: true,
-    };
-  }
+  const cfg = configOverride || loadUnitStructureConfig();
 
-  // 3) Legacy G#P#M# fallback
+  // 1) Legacy G#P#M# fallback
   const legacyMatch = normalized.match(LEGACY_UNIT_REGEX);
   if (legacyMatch) {
     const battalion = Number(legacyMatch[1]) as BattalionNum;
@@ -116,33 +122,252 @@ export function parseUnitId(input?: string | null): ParsedUnitId {
     const platoon = legacyMatch[3] ? (Number(legacyMatch[3]) as PlatoonNum) : undefined;
     const suffix = legacyMatch[4] || undefined;
     const unitPrefix = `${battalion}${company ?? ''}${platoon ?? ''}`;
+    return { raw, normalized, battalion, company, platoon, unitPrefix, suffix, isValid: true };
+  }
+
+  // 2) Single-company root roles: MP, H, T, MM, C
+  const scRootMatch = normalized.match(SINGLE_COMPANY_ROOT_ROLE_REGEX);
+  if (scRootMatch) {
+    return {
+      raw,
+      normalized,
+      company: 1,
+      unitPrefix: 'SC',
+      suffix: scRootMatch[1].toUpperCase(),
+      isSingleCompanyStyle: true,
+      isValid: true,
+    };
+  }
+
+  // 3) Single-company platoon role: 1MM, 2C (or multi-company 1-digit company role: 2MP, 2H, 2T)
+  const scCompanyRoleMatch = normalized.match(NO_BATTALION_COMPANY_ROLE_REGEX);
+  if (scCompanyRoleMatch) {
+    const digit = Number(scCompanyRoleMatch[1]);
+    const suffix = scCompanyRoleMatch[2].toUpperCase();
+    if (cfg.singleCompany) {
+      return {
+        raw,
+        normalized,
+        company: 1,
+        platoon: digit as PlatoonNum,
+        unitPrefix: `SC${digit}`,
+        suffix,
+        isSingleCompanyStyle: true,
+        isValid: true,
+      };
+    }
+    return {
+      raw,
+      normalized,
+      company: digit as CompanyNum,
+      unitPrefix: `${digit}`,
+      suffix,
+      isValid: true,
+    };
+  }
+
+  const scPlatoonRoleMatch = normalized.match(SINGLE_COMPANY_PLATOON_ROLE_REGEX);
+  if (scPlatoonRoleMatch) {
+    const platoon = Number(scPlatoonRoleMatch[1]) as PlatoonNum;
+    const suffix = scPlatoonRoleMatch[2].toUpperCase();
+    return {
+      raw,
+      normalized,
+      company: 1,
+      platoon,
+      unitPrefix: `SC${platoon}`,
+      suffix,
+      isSingleCompanyStyle: true,
+      isValid: true,
+    };
+  }
+
+  // 4) Single-company soldier ID: 1-04 (or company soldier in multi-company: 2-04)
+  const scSoldierMatch = normalized.match(SINGLE_COMPANY_SOLDIER_REGEX);
+  if (scSoldierMatch) {
+    const digit = Number(scSoldierMatch[1]);
+    const suffix = scSoldierMatch[2];
+    if (cfg.singleCompany) {
+      return {
+        raw,
+        normalized,
+        company: 1,
+        platoon: digit as PlatoonNum,
+        unitPrefix: `SC${digit}`,
+        suffix,
+        isSingleCompanyStyle: true,
+        isValid: true,
+      };
+    }
+    return {
+      raw,
+      normalized,
+      company: digit as CompanyNum,
+      unitPrefix: `${digit}`,
+      suffix,
+      isValid: true,
+    };
+  }
+
+  // 5) Legacy 3-digit compact IDs (121MM, 121C, 121-04)
+  const legacyPlatoonRoleMatch = normalized.match(LEGACY_COMPACT_PLATOON_ROLE_REGEX);
+  if (legacyPlatoonRoleMatch) {
+    const battalion = Number(legacyPlatoonRoleMatch[1]) as BattalionNum;
+    const company = Number(legacyPlatoonRoleMatch[2]) as CompanyNum;
+    const platoon = Number(legacyPlatoonRoleMatch[3]) as PlatoonNum;
+    const suffix = legacyPlatoonRoleMatch[4].toUpperCase();
     return {
       raw,
       normalized,
       battalion,
       company,
       platoon,
-      unitPrefix,
+      unitPrefix: `${battalion}${company}${platoon}`,
       suffix,
       isValid: true,
     };
   }
 
-  return {
-    raw,
-    normalized,
-    unitPrefix: '',
-    isValid: false,
-  };
+  const legacySoldierMatch = normalized.match(LEGACY_COMPACT_SOLDIER_REGEX);
+  if (legacySoldierMatch) {
+    const battalion = Number(legacySoldierMatch[1]) as BattalionNum;
+    const company = Number(legacySoldierMatch[2]) as CompanyNum;
+    const platoon = Number(legacySoldierMatch[3]) as PlatoonNum;
+    const suffix = legacySoldierMatch[4];
+    return {
+      raw,
+      normalized,
+      battalion,
+      company,
+      platoon,
+      unitPrefix: `${battalion}${company}${platoon}`,
+      suffix,
+      isValid: true,
+    };
+  }
+
+  // 6) Legacy 2-digit company roles (12MP, 12H, 12T)
+  const legacyCompanyRoleMatch = normalized.match(LEGACY_COMPACT_COMPANY_ROLE_REGEX);
+  if (legacyCompanyRoleMatch) {
+    const battalion = Number(legacyCompanyRoleMatch[1]) as BattalionNum;
+    const company = Number(legacyCompanyRoleMatch[2]) as CompanyNum;
+    const suffix = legacyCompanyRoleMatch[3].toUpperCase();
+    return {
+      raw,
+      normalized,
+      battalion,
+      company,
+      unitPrefix: `${battalion}${company}`,
+      suffix,
+      isValid: true,
+    };
+  }
+
+  // 7) New battalion-free multi-company IDs (21MM, 21C, 21-04)
+  const nbPlatoonRoleMatch = normalized.match(NO_BATTALION_PLATOON_ROLE_REGEX);
+  if (nbPlatoonRoleMatch) {
+    const company = Number(nbPlatoonRoleMatch[1]) as CompanyNum;
+    const platoon = Number(nbPlatoonRoleMatch[2]) as PlatoonNum;
+    const suffix = nbPlatoonRoleMatch[3].toUpperCase();
+    return {
+      raw,
+      normalized,
+      company,
+      platoon,
+      unitPrefix: `${company}${platoon}`,
+      suffix,
+      isValid: true,
+    };
+  }
+
+  const nbSoldierMatch = normalized.match(NO_BATTALION_SOLDIER_REGEX);
+  if (nbSoldierMatch) {
+    const company = Number(nbSoldierMatch[1]) as CompanyNum;
+    const platoon = nbSoldierMatch[2] ? (Number(nbSoldierMatch[2]) as PlatoonNum) : undefined;
+    const suffix = nbSoldierMatch[3];
+    return {
+      raw,
+      normalized,
+      company,
+      platoon,
+      unitPrefix: `${company}${platoon ?? ''}`,
+      suffix,
+      isValid: true,
+    };
+  }
+
+  // 8) Pure unit scope digits (used in scopes & unit reset dropdown)
+  const oneDigit = normalized.match(SCOPE_ONE_DIGIT_REGEX);
+  if (oneDigit) {
+    const d = Number(oneDigit[1]);
+    if (cfg.singleCompany) {
+      return {
+        raw,
+        normalized,
+        company: 1,
+        platoon: d as PlatoonNum,
+        unitPrefix: `SC${d}`,
+        isSingleCompanyStyle: true,
+        isValid: true,
+      };
+    }
+    return {
+      raw,
+      normalized,
+      company: d as CompanyNum,
+      unitPrefix: `${d}`,
+      isValid: true,
+    };
+  }
+
+  const twoDigits = normalized.match(SCOPE_TWO_DIGITS_REGEX);
+  if (twoDigits) {
+    const company = Number(twoDigits[1]) as CompanyNum;
+    const platoon = Number(twoDigits[2]) as PlatoonNum;
+    return {
+      raw,
+      normalized,
+      company,
+      platoon,
+      unitPrefix: `${company}${platoon}`,
+      isValid: true,
+    };
+  }
+
+  const threeDigits = normalized.match(SCOPE_THREE_DIGITS_REGEX);
+  if (threeDigits) {
+    const battalion = Number(threeDigits[1]) as BattalionNum;
+    const company = Number(threeDigits[2]) as CompanyNum;
+    const platoon = Number(threeDigits[3]) as PlatoonNum;
+    return {
+      raw,
+      normalized,
+      battalion,
+      company,
+      platoon,
+      unitPrefix: `${battalion}${company}${platoon}`,
+      isValid: true,
+    };
+  }
+
+  return { raw, normalized, unitPrefix: '', isValid: false };
 }
 
 export function formatUnitLabel(input?: string | null): string {
   const parsed = parseUnitId(input);
   if (!parsed.isValid) return '';
+  const cfg = loadUnitStructureConfig();
   const parts: string[] = [];
-  if (parsed.battalion) parts.push(`גדוד ${parsed.battalion}`);
-  if (parsed.company) parts.push(`פלוגה ${parsed.company}`);
-  if (parsed.platoon) parts.push(`מחלקה ${parsed.platoon}`);
+
+  if (parsed.isSingleCompanyStyle || cfg.singleCompany) {
+    if (parsed.platoon) parts.push(`מחלקה ${parsed.platoon}`);
+    else parts.push('פלוגה יחידה');
+  } else {
+    // Battalion numbers are intentionally omitted across the UI
+    if (parsed.company) parts.push(`פלוגה ${parsed.company}`);
+    if (parsed.platoon) parts.push(`מחלקה ${parsed.platoon}`);
+  }
+
   const roleShort = getRoleSuffixLabel(parsed.suffix);
   if (roleShort && COMPACT_ROLE_SET.has((parsed.suffix || '').toUpperCase())) {
     parts.unshift(roleShort);
@@ -158,12 +383,9 @@ export function formatUnitShort(input?: string | null): string {
 
 export function matchesUnitFilter(
   soldierId: string,
-  filter: { battalion: string; company: string; platoon: string }
+  filter: { battalion?: string; company: string; platoon: string }
 ): boolean {
   const parsed = parseUnitId(soldierId);
-  if (filter.battalion && String(parsed.battalion || '') !== filter.battalion) {
-    return false;
-  }
   if (filter.company && String(parsed.company || '') !== filter.company) {
     return false;
   }
@@ -195,23 +417,29 @@ export function isWithinCommanderScope(
     return viewerId.trim().toUpperCase() === target.normalized;
   }
 
-  // Battalions must match unless viewer has global scope
-  if (viewer.battalion !== target.battalion) {
+  // Only enforce battalion matching when both legacy IDs specify one
+  if (viewer.battalion && target.battalion && viewer.battalion !== target.battalion) {
     return false;
   }
 
   if (viewerRole === 'חופל' || viewerRole === 'אחראי_תורנויות') {
-    if (viewer.company && viewer.company !== target.company) return false;
+    if (!viewer.isSingleCompanyStyle && viewer.company && target.company && viewer.company !== target.company) {
+      return false;
+    }
     return true;
   }
 
   if (viewerRole === 'מפ') {
-    if (viewer.company && viewer.company !== target.company) return false;
+    if (!viewer.isSingleCompanyStyle && viewer.company && target.company && viewer.company !== target.company) {
+      return false;
+    }
     return true;
   }
 
   if (viewerRole === 'ממ' || viewerRole === 'מפקד_ישיר') {
-    if (viewer.company && viewer.company !== target.company) return false;
+    if (!viewer.isSingleCompanyStyle && viewer.company && target.company && viewer.company !== target.company) {
+      return false;
+    }
     if (viewer.platoon && viewer.platoon !== target.platoon) return false;
     return true;
   }
@@ -241,19 +469,23 @@ export function getRoleSuffixLabel(suffix?: string): string {
 
 export function commanderIdForSoldier(soldierId: string): string {
   const parsed = parseUnitId(soldierId);
-  if (!parsed.isValid) return '121C';
+  const cfg = loadUnitStructureConfig();
+  if (!parsed.isValid) return cfg.singleCompany ? '1C' : '21C';
+  if (cfg.singleCompany || parsed.isSingleCompanyStyle) {
+    return parsed.platoon ? `${parsed.platoon}C` : 'MP';
+  }
   if (parsed.company && parsed.platoon) {
-    return `${parsed.battalion}${parsed.company}${parsed.platoon}C`;
+    return `${parsed.company}${parsed.platoon}C`;
   }
   if (parsed.company) {
-    return `${parsed.battalion}${parsed.company}MP`;
+    return `${parsed.company}MP`;
   }
-  return `${parsed.battalion}H`;
+  return 'H';
 }
 
 /**
  * Looks up optional initials for a soldier/user ID (case-insensitive) and returns
- * a compact control label, e.g. "121-04 · י.כ". Returns the raw ID if no initials exist.
+ * a compact control label, e.g. "21-04 · י.כ". Returns the raw ID if no initials exist.
  */
 export function formatIdWithInitials(
   id?: string | null,
@@ -269,8 +501,6 @@ export function formatIdWithInitials(
 
 /**
  * Checks whether a soldier/user ID or unitCode belongs strictly to targetUnitCode's hierarchy.
- * E.g. target "12" matches "12", "121", "12-01", "121-04", "121MM", "12H",
- * but NEVER matches "ALL", "1", "11", or "22".
  */
 export function matchesUnitScopeCode(candidate?: string | null, targetUnitCode?: string | null): boolean {
   const target = parseUnitId(targetUnitCode);

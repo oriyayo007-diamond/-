@@ -150,9 +150,9 @@ export function formatManualUnitLabel(unitCode: string): string {
 
 export function matchesManualEventUnitFilter(
   event: ManualCalendarEvent,
-  filter?: { battalion: string; company: string; platoon: string }
+  filter?: { battalion?: string; company: string; platoon: string }
 ): boolean {
-  if (!filter || (!filter.battalion && !filter.company && !filter.platoon)) {
+  if (!filter || (!filter.company && !filter.platoon)) {
     return true;
   }
 
@@ -161,9 +161,6 @@ export function matchesManualEventUnitFilter(
 
   const parsedUnit = parseUnitId(unitCode);
   if (parsedUnit.isValid) {
-    if (filter.battalion && String(parsedUnit.battalion || '') !== filter.battalion) {
-      return false;
-    }
     if (filter.company && parsedUnit.company && String(parsedUnit.company) !== filter.company) {
       return false;
     }
@@ -176,9 +173,6 @@ export function matchesManualEventUnitFilter(
   if (event.assigneeId) {
     const parsedAssignee = parseUnitId(event.assigneeId);
     if (parsedAssignee.isValid) {
-      if (filter.battalion && String(parsedAssignee.battalion || '') !== filter.battalion) {
-        return false;
-      }
       if (filter.company && String(parsedAssignee.company || '') !== filter.company) {
         return false;
       }

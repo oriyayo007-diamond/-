@@ -1,17 +1,14 @@
 import { useEffect, useState, FormEvent } from 'react';
-import { ArrowLeft, ChevronDown, Eye, EyeOff } from 'lucide-react';
-import { BackendConfig, DemoAccount } from '../types';
+import { ArrowLeft, ChevronDown, Eye, EyeOff, FlaskConical } from 'lucide-react';
+import { BackendConfig, DemoAccount, DemoRoleOptionId } from '../types';
 import { DEMO_ACCOUNTS } from '../lib/backend';
-import {
-  BATTALIONS,
-  COMPANIES,
-  PLATOONS,
-  buildUnitCode,
-  parseUnitId,
-} from '../lib/unitUtils';
+import { DEMO_ROLE_OPTIONS } from '../lib/demoStore';
+import { buildUnitCode, parseUnitId } from '../lib/unitUtils';
+import { useUnitStructure } from '../lib/unitStructure';
 import { useViewport } from '../hooks/useViewport';
 import { PWAInstallButton } from './PWAInstallButton';
 import { InfoTrigger } from './HelpContext';
+import { ShareAppButtons } from './ShareAppButtons';
 
 const OPENING_QUOTES: ReadonlyArray<{ text: string; source?: string }> = [
   {
@@ -28,6 +25,7 @@ interface LoginViewProps {
   loading: boolean;
   error: string;
   onLogin: (userId: string, pin: string) => Promise<void>;
+  onEnterDemo: (roleId: DemoRoleOptionId) => void;
 }
 
 export function LoginView({
@@ -35,17 +33,20 @@ export function LoginView({
   loading,
   error,
   onLogin,
+  onEnterDemo,
 }: LoginViewProps) {
   const { isMobile, isDesktop } = useViewport();
+  const { config: unitCfg, companies, platoons } = useUnitStructure();
   const [userId, setUserId] = useState('');
   const [pin, setPin] = useState('');
   const [showPin, setShowPin] = useState(false);
-  const [selG, setSelG] = useState('');
   const [selP, setSelP] = useState('');
   const [selM, setSelM] = useState('');
   const [selRoleSuffix, setSelRoleSuffix] = useState('');
   const [showBuilder, setShowBuilder] = useState(false);
   const [showDemos, setShowDemos] = useState(false);
+  const [showDemoPicker, setShowDemoPicker] = useState(false);
+  const [selectedDemoRole, setSelectedDemoRole] = useState<DemoRoleOptionId>('medic');
   const [bannerError, setBannerError] = useState(false);
   const [quoteIndex, setQuoteIndex] = useState<number>(() =>
     Math.floor(Math.random() * OPENING_QUOTES.length)
@@ -61,16 +62,15 @@ export function LoginView({
     };
   }, []);
 
-  function applyUnitBuilder(g: string, p: string, m: string, suffix: string) {
-    setSelG(g);
+  function applyUnitBuilder(p: string, m: string, suffix: string) {
     setSelP(p);
     setSelM(m);
     setSelRoleSuffix(suffix);
     const built = buildUnitCode(
-      g ? Number(g) : '',
-      p ? Number(p) : '',
+      unitCfg.singleCompany ? '' : p ? Number(p) : '',
       m ? Number(m) : '',
-      suffix
+      suffix,
+      unitCfg
     );
     if (built) setUserId(built);
   }
@@ -83,7 +83,6 @@ export function LoginView({
 
   function fillDemo(acc: DemoAccount) {
     const parsed = parseUnitId(acc.userId);
-    setSelG(parsed.battalion ? String(parsed.battalion) : '');
     setSelP(parsed.company ? String(parsed.company) : '');
     setSelM(parsed.platoon ? String(parsed.platoon) : '');
     setSelRoleSuffix(parsed.suffix || '');
@@ -93,43 +92,31 @@ export function LoginView({
   }
 
   const unitBuilderFields = (
-    <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-      <div>
-        <label htmlFor="selG" className="mb-1 block text-[11px] font-medium text-[#64748B]">
-          גדוד
-        </label>
-        <select
-          id="selG"
-          value={selG}
-          onChange={(e) => applyUnitBuilder(e.target.value, selP, selM, selRoleSuffix)}
-          className="w-full rounded-lg border border-[#CBD5E1] bg-white px-2 py-2 text-xs font-medium text-[#0F172A]"
-        >
-          <option value="">בחר</option>
-          {BATTALIONS.map((g) => (
-            <option key={g} value={String(g)}>
-              {g}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div>
-        <label htmlFor="selP" className="mb-1 block text-[11px] font-medium text-[#64748B]">
-          פלוגה
-        </label>
-        <select
-          id="selP"
-          value={selP}
-          onChange={(e) => applyUnitBuilder(selG, e.target.value, selM, selRoleSuffix)}
-          className="w-full rounded-lg border border-[#CBD5E1] bg-white px-2 py-2 text-xs font-medium text-[#0F172A]"
-        >
-          <option value="">ללא</option>
-          {COMPANIES.map((p) => (
-            <option key={p} value={String(p)}>
-              {p}
-            </option>
-          ))}
-        </select>
-      </div>
+    <div
+      className={`mt-3 grid gap-2.5 ${
+        unitCfg.singleCompany ? 'grid-cols-2' : 'grid-cols-3'
+      }`}
+    >
+      {!unitCfg.singleCompany && (
+        <div>
+          <label htmlFor="selP" className="mb-1 block text-[11px] font-medium text-[#64748B]">
+            פלוגה
+          </label>
+          <select
+            id="selP"
+            value={selP}
+            onChange={(e) => applyUnitBuilder(e.target.value, selM, selRoleSuffix)}
+            className="w-full rounded-lg border border-[#CBD5E1] bg-white px-2 py-2 text-xs font-medium text-[#0F172A]"
+          >
+            <option value="">בחר</option>
+            {companies.map((p) => (
+              <option key={p} value={String(p)}>
+                {p}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
       <div>
         <label htmlFor="selM" className="mb-1 block text-[11px] font-medium text-[#64748B]">
           מחלקה
@@ -137,11 +124,11 @@ export function LoginView({
         <select
           id="selM"
           value={selM}
-          onChange={(e) => applyUnitBuilder(selG, selP, e.target.value, selRoleSuffix)}
+          onChange={(e) => applyUnitBuilder(selP, e.target.value, selRoleSuffix)}
           className="w-full rounded-lg border border-[#CBD5E1] bg-white px-2 py-2 text-xs font-medium text-[#0F172A]"
         >
           <option value="">ללא</option>
-          {PLATOONS.map((m) => (
+          {platoons.map((m) => (
             <option key={m} value={String(m)}>
               {m}
             </option>
@@ -155,7 +142,7 @@ export function LoginView({
         <select
           id="selRole"
           value={selRoleSuffix}
-          onChange={(e) => applyUnitBuilder(selG, selP, selM, e.target.value)}
+          onChange={(e) => applyUnitBuilder(selP, selM, e.target.value)}
           className="w-full rounded-lg border border-[#CBD5E1] bg-white px-2 py-2 text-xs font-medium text-[#0F172A]"
         >
           <option value="">חייל</option>
@@ -366,6 +353,63 @@ export function LoginView({
               </button>
             </form>
 
+            {/* Isolated DEMO Mode Entry alongside standard login */}
+            <div className="mt-3.5 rounded-xl border border-[#D7C7A8] bg-[#EFE8D5]/65 p-3">
+              <button
+                type="button"
+                aria-expanded={showDemoPicker}
+                onClick={() => setShowDemoPicker((v) => !v)}
+                className="flex min-h-[40px] w-full items-center justify-between gap-2 rounded-lg border border-[#C9B694] bg-white px-3.5 py-2 text-xs font-semibold text-[#543D22] transition-colors hover:border-[#6B4E2E] hover:bg-[#F7F3E6] sm:text-sm"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <FlaskConical className="h-4 w-4 text-[#6B4E2E]" aria-hidden="true" />
+                  כניסה למצב DEMO (ללא סיסמה)
+                </span>
+                <ChevronDown
+                  className={`h-4 w-4 text-[#6B4E2E] transition-transform ${
+                    showDemoPicker ? 'rotate-180' : ''
+                  }`}
+                  aria-hidden="true"
+                />
+              </button>
+
+              {showDemoPicker && (
+                <div className="mt-3 space-y-2.5">
+                  <div>
+                    <label
+                      htmlFor="demoRoleSelect"
+                      className="mb-1 block text-[11px] font-semibold text-[#543D22]"
+                    >
+                      בחר תפקיד להדגמה (נתוני דמו מבודדים):
+                    </label>
+                    <select
+                      id="demoRoleSelect"
+                      value={selectedDemoRole}
+                      onChange={(e) => setSelectedDemoRole(e.target.value as DemoRoleOptionId)}
+                      className="w-full rounded-lg border border-[#C9B694] bg-white px-3 py-2 text-xs font-semibold text-[#0F172A] focus:border-[#6B4E2E]"
+                    >
+                      {DEMO_ROLE_OPTIONS.map((opt) => (
+                        <option key={opt.id} value={opt.id}>
+                          {opt.title} — {opt.subtitle}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onEnterDemo(selectedDemoRole)}
+                    className="flex min-h-[40px] w-full items-center justify-center gap-2 rounded-lg bg-[#6B4E2E] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#543D22] sm:text-sm"
+                  >
+                    <span>היכנס ל-DEMO כ{DEMO_ROLE_OPTIONS.find((r) => r.id === selectedDemoRole)?.title}</span>
+                    <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                  <p className="text-center text-[11px] text-[#6B4E2E]">
+                    ארגז חול מבודד עם אפשרות איפוס · אינו נוגע בנתונים אמיתיים
+                  </p>
+                </div>
+              )}
+            </div>
+
             {/* Collapsible secondary helpers — keeps narrow screens calm and uncluttered */}
             <div className="mt-4 divide-y divide-[#F1F5F9] border-t border-[#F1F5F9]">
               <button
@@ -373,7 +417,11 @@ export function LoginView({
                 onClick={() => setShowBuilder((v) => !v)}
                 className="flex w-full items-center justify-between py-2.5 text-xs font-medium text-[#475569] hover:text-[#0F172A]"
               >
-                <span>הרכבת מזהה לפי גדוד / פלוגה / מחלקה</span>
+                <span>
+                  {unitCfg.singleCompany
+                    ? 'הרכבת מזהה לפי מחלקה ותפקיד'
+                    : 'הרכבת מזהה לפי פלוגה / מחלקה'}
+                </span>
                 <ChevronDown
                   className={`h-4 w-4 transition-transform ${showBuilder ? 'rotate-180' : ''}`}
                   aria-hidden="true"
@@ -400,10 +448,13 @@ export function LoginView({
             </div>
           </div>
 
-          {/* Single clean footer row */}
-          <div className="mt-4 flex items-center justify-center gap-2 border-t border-[#E2E8F0] pt-3.5 text-xs">
-            <PWAInstallButton variant="link" />
-            <InfoTrigger topicId="install-pwa" label="הסבר על התקנה בנייד ובמחשב" />
+          {/* Single clean footer row + app share links */}
+          <div className="mt-4 space-y-2.5 border-t border-[#E2E8F0] pt-3.5 text-xs">
+            <div className="flex items-center justify-center gap-2">
+              <PWAInstallButton variant="link" />
+              <InfoTrigger topicId="install-pwa" label="הסבר על התקנה בנייד ובמחשב" />
+            </div>
+            <ShareAppButtons />
           </div>
         </section>
       </div>
