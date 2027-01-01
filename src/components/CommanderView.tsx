@@ -184,7 +184,7 @@ export function CommanderView({
         slots={filteredSlots}
         tracking={filteredTracking}
         requests={requests}
-        infoTopicId="commander-approve"
+        infoTopicId="calendar-schedule"
         unitFilter={unitFilter}
         currentUserId={userId}
         userPin={userPin}

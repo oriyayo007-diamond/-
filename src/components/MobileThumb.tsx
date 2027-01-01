@@ -82,12 +82,16 @@ export function MobileThumb({ topicId, size = 'sm' }: MobileThumbProps) {
           </div>
           <div className={hl}>
             <div className="text-[#64748B]">מזהה משתמש</div>
-            <div className="mt-0.5 rounded border border-[#CBD5E1] px-1.5 py-0.5 font-mono text-[#0F172A]">
-              121-04
-            </div>
+            <div className="mt-0.5 h-3.5 rounded border border-[#CBD5E1] bg-[#F8FAFC] px-1.5" />
             <div className="mt-1 text-[#64748B]">סיסמה (PIN)</div>
             <div className="mt-0.5 rounded border border-[#CBD5E1] px-1.5 py-0.5 font-mono text-[#0F172A]">
               ••••••
+            </div>
+          </div>
+          <div className={card}>
+            <div className="text-[#64748B]">הרכבת מזהה (אופציונלי)</div>
+            <div className="mt-0.5 font-mono font-semibold text-[#1B365D]">
+              12MP · 121MM · 12H
             </div>
           </div>
           <div className="rounded-md bg-[#1B365D] py-1 text-center font-semibold text-white">
@@ -216,10 +220,13 @@ export function MobileThumb({ topicId, size = 'sm' }: MobileThumbProps) {
       return (
         <PhoneFrame title="ניהול חופ״ל" size={size}>
           <div className={card}>
-            <div className="font-semibold text-[#0F172A]">סלוטי זמינות</div>
+            <div className="flex justify-between font-semibold text-[#0F172A]">
+              <span>סלוטי זמינות</span>
+              <span className="font-mono text-[#1B365D]">12H</span>
+            </div>
             <div className="mt-1 flex justify-between border-t border-[#F1F5F9] pt-1">
               <span className="font-mono">09:30–10:00</span>
-              <span className="text-[#15803D]">פנוי</span>
+              <span className="font-semibold text-[#15803D]">פנוי</span>
             </div>
           </div>
           <div className={hl}>
@@ -247,6 +254,46 @@ export function MobileThumb({ topicId, size = 'sm' }: MobileThumbProps) {
         </PhoneFrame>
       );
 
+    case 'calendar-schedule':
+      return (
+        <PhoneFrame title="יומן שבועי / יומי" size={size}>
+          <div className="flex items-center justify-between gap-1">
+            <span className="rounded bg-[#0F766E] px-1.5 py-0.5 font-semibold text-white">
+              + ידני
+            </span>
+            <span className="rounded border border-[#1B365D] bg-white px-1.5 py-0.5 font-semibold text-[#1B365D]">
+              שיתוף
+            </span>
+            <span className="rounded bg-[#E2E8F0] px-1.5 py-0.5 text-[#0F172A]">שבוע</span>
+          </div>
+          <div className={hl}>
+            <div className="flex items-center justify-between rounded border-r-2 border-r-[#15803D] bg-[#F0FDF4] px-1 py-0.5">
+              <span className="font-mono text-[#15803D]">09:30</span>
+              <span className="text-[#166534]">פנוי</span>
+            </div>
+            <div className="mt-1 flex items-center justify-between rounded border-r-2 border-r-[#B91C1C] bg-[#FEF2F2] px-1 py-0.5">
+              <span className="font-mono text-[#B91C1C]">10:30</span>
+              <span className="font-semibold text-[#991B1B]">דחופה</span>
+            </div>
+            <div className="mt-1 flex items-center justify-between rounded border-r-2 border-r-[#B45309] bg-[#FFFBEB] px-1 py-0.5">
+              <span className="font-mono text-[#B45309]">12:00</span>
+              <span className="text-[#92400E]">בינונית</span>
+            </div>
+            <div className="mt-1 flex items-center justify-between rounded border-r-2 border-r-[#1B365D] bg-[#EEF2F7] px-1 py-0.5 opacity-45 grayscale">
+              <span className="font-mono text-[#1B365D]">08:00</span>
+              <span>עבר (מטושטש)</span>
+            </div>
+          </div>
+          <div className={card}>
+            <div className="flex items-center justify-between">
+              <span className="font-semibold text-[#0F172A]">✓ סנכרון Google</span>
+              <span className="font-semibold text-[#15803D]">אוטומטי</span>
+            </div>
+            <div className="mt-0.5 text-[#64748B]">WhatsApp · דוא״ל · .ics</div>
+          </div>
+        </PhoneFrame>
+      );
+
     case 'duty-blocked':
       return (
         <PhoneFrame title="תורנויות" size={size}>
@@ -265,6 +312,32 @@ export function MobileThumb({ topicId, size = 'sm' }: MobileThumbProps) {
               <span className="font-semibold text-[#B91C1C]">חסום</span>
             </div>
             <div className="mt-0.5 text-[#64748B]">ללא פרטים רפואיים</div>
+          </div>
+        </PhoneFrame>
+      );
+
+    case 'admin-nav':
+      return (
+        <PhoneFrame title="תפריט אדמין" size={size}>
+          <div className={card}>
+            <div className="flex items-center justify-between font-semibold text-[#1B365D]">
+              <span>ניהול חופ״ל</span>
+              <span className="rounded bg-[#1B365D] px-1 py-0.5 text-white">ברירת מחדל</span>
+            </div>
+          </div>
+          <div className={hl}>
+            <div className="flex items-center justify-between font-semibold text-[#1B365D]">
+              <span>ניהול</span>
+              <span>▾</span>
+            </div>
+            <div className="mt-1 space-y-0.5 border-r-2 border-[#E2E8F0] pr-1.5 text-[#334155]">
+              <div className="rounded bg-[#EEF2F7] px-1 py-0.5 font-semibold text-[#1B365D]">
+                ניהול סיסמאות
+              </div>
+              <div className="px-1 py-0.5">פיקוד</div>
+              <div className="px-1 py-0.5">תורנויות</div>
+              <div className="px-1 py-0.5">טופס חייל</div>
+            </div>
           </div>
         </PhoneFrame>
       );
@@ -336,6 +409,10 @@ export function MobileThumb({ topicId, size = 'sm' }: MobileThumbProps) {
               <span className="text-[#64748B]">60 ש׳</span>
             </div>
             <div className="flex justify-between">
+              <span className="font-mono text-[#B91C1C]">ACCESS_DENIED</span>
+              <span className="text-[#64748B]">שרת נעול</span>
+            </div>
+            <div className="flex justify-between">
               <span className="font-mono text-[#1B365D]">PIN_CHANGED</span>
               <span className="text-[#64748B]">תקין</span>
             </div>
@@ -345,19 +422,19 @@ export function MobileThumb({ topicId, size = 'sm' }: MobileThumbProps) {
 
     case 'admin-server':
       return (
-        <PhoneFrame title="חיבור שרת" size={size}>
+        <PhoneFrame title="חיבור שרת 🔒" size={size}>
           <div className="rounded-md bg-[#1B365D] px-1.5 py-1 text-center font-semibold text-white">
-            גלוי לאדמין בלבד
+            🔒 נעול בסיסמת אדמין
           </div>
           <div className={hl}>
-            <div className="font-semibold text-[#0F172A]">SCRIPT_URL מאושר</div>
-            <div className="mt-1 truncate rounded border border-[#CBD5E1] px-1 py-0.5 font-mono text-[#15803D]">
-              script.google.com/...
+            <div className="font-semibold text-[#0F172A]">הזן סיסמת כניסה (PIN)</div>
+            <div className="mt-1 rounded border border-[#CBD5E1] px-1.5 py-0.5 font-mono text-[#475569]">
+              ••••••
             </div>
           </div>
           <div className={card}>
-            <div className="font-semibold text-[#0F172A]">Code.gs · Webhook</div>
-            <div className="mt-0.5 text-[#64748B]">נעילת מקביליות + יומן</div>
+            <div className="font-semibold text-[#0F172A]">Code.gs · סנכרון יומן</div>
+            <div className="mt-0.5 font-mono text-[#15803D]">syncCalendar · Trigger</div>
           </div>
         </PhoneFrame>
       );

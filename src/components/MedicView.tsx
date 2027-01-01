@@ -465,7 +465,7 @@ export function MedicView({
         slots={filteredSlots}
         tracking={filteredTracking}
         requests={requests}
-        infoTopicId="medic-slots"
+        infoTopicId="calendar-schedule"
         unitFilter={unitFilter}
         currentUserId={userId}
         userPin={userPin}
