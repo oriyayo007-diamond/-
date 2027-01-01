@@ -1,9 +1,18 @@
 import { useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Grid2x2, Lightbulb, Search, X } from 'lucide-react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Grid2x2,
+  Lightbulb,
+  Presentation,
+  Search,
+  X,
+} from 'lucide-react';
 import { getTopicsForAudience, HelpTopic, HelpTopicId } from '../data/helpTopics';
 import { useViewport } from '../hooks/useViewport';
 import { useHelp } from './HelpContext';
 import { MobileThumb } from './MobileThumb';
+import { TrainingDeckModal } from './TrainingDeckModal';
 
 function matchesQuery(topic: HelpTopic, rawQuery: string): boolean {
   const q = rawQuery.trim().toLowerCase();
@@ -29,6 +38,7 @@ export function HelpModal() {
     setActiveAudience,
   } = useHelp();
   const [searchQuery, setSearchQuery] = useState('');
+  const [deckOpen, setDeckOpen] = useState(false);
 
   const effectiveAudience = isAdmin ? activeAudience : 'user';
 
@@ -44,7 +54,7 @@ export function HelpModal() {
     [adminTopicsAll, searchQuery, isDesktop]
   );
 
-  if (!isOpen) return null;
+  if (!isOpen && !deckOpen) return null;
 
   const allTopicsInAudience =
     effectiveAudience === 'admin' ? adminTopicsAll : userTopicsAll;
@@ -95,19 +105,29 @@ export function HelpModal() {
           isDesktop ? 'max-w-5xl' : 'max-w-3xl'
         }`}
       >
-        {/* Header — strictly "מדריך" only */}
-        <div className="flex items-center justify-between border-b border-[#E2E8F0] bg-white px-4 py-3 sm:px-6">
+        {/* Header — strictly "מדריך" + subtle Training Deck launcher */}
+        <div className="flex items-center justify-between gap-2 border-b border-[#E2E8F0] bg-white px-4 py-3 sm:px-6">
           <h2 id="help-modal-title" className="text-base font-bold text-[#0F172A] sm:text-lg">
             מדריך
           </h2>
-          <button
-            type="button"
-            onClick={handleClose}
-            aria-label="סגור מדריך"
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[#64748B] hover:bg-[#F5F6F8] hover:text-[#0F172A]"
-          >
-            <X className="h-5 w-5" aria-hidden="true" />
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setDeckOpen(true)}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#1B365D] bg-white px-3 text-xs font-semibold text-[#1B365D] transition-colors hover:bg-[#EEF2F7]"
+            >
+              <Presentation className="h-3.5 w-3.5" aria-hidden="true" />
+              מצגת הדרכה
+            </button>
+            <button
+              type="button"
+              onClick={handleClose}
+              aria-label="סגור מדריך"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[#64748B] hover:bg-[#F5F6F8] hover:text-[#0F172A]"
+            >
+              <X className="h-5 w-5" aria-hidden="true" />
+            </button>
+          </div>
         </div>
 
         {/* Audience Switcher — shown separately ONLY when ADMIN is signed in */}
@@ -375,6 +395,13 @@ export function HelpModal() {
           )}
         </div>
       </div>
+
+      <TrainingDeckModal
+        open={deckOpen}
+        isAdmin={isAdmin}
+        onClose={() => setDeckOpen(false)}
+        onOpenGuideTopic={(topicId) => setActiveTopicId(topicId ?? null)}
+      />
     </div>
   );
 }
