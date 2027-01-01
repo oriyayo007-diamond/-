@@ -4,6 +4,7 @@ import {
   Check,
   Copy,
   Download,
+  MessageCircle,
   Plus,
   Trash2,
 } from 'lucide-react';
@@ -31,6 +32,7 @@ import {
   parseUnitId,
 } from '../lib/unitUtils';
 import { getApprovalLabelColor } from '../lib/backend';
+import { buildWhatsAppShareUrl } from '../lib/calendarUtils';
 import { UnitFilterBar, UnitFilterValue } from './UnitFilterBar';
 import { InfoTrigger } from './HelpContext';
 import { ScheduleCalendarView } from './ScheduleCalendarView';
@@ -166,6 +168,31 @@ export function MedicView({
     setTrkUrgency(record.דרגת_דחיפות);
     setTrkNote(record.הערה_מנהלתית || '');
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function buildCommanderReminderText(record: TrackingRecord): string {
+    const idLabel = formatIdWithInitials(record.מזהה_חייל, initialsMap);
+    const unitLabel = formatUnitLabel(record.מזהה_חייל);
+    const deadlineLine = record.מועד_תור_קבוע
+      ? `מועד תור קבוע: ${formatHebrewDateTime(record.מועד_תור_קבוע)}`
+      : record.יעד_גג_14_יום
+      ? `יעד גג 14 יום: ${formatHebrewDateTime(record.יעד_גג_14_יום)}`
+      : 'מועד טרם נקבע';
+
+    const lines = [
+      'תזכורת חופ״ל למפקד (בלמ״ס — טופס 102)',
+      unitLabel ? `מסגרת: ${unitLabel}` : '',
+      `מזהה: ${idLabel}`,
+      `סטטוס: ${treatmentStatusLabel(record.סטטוס_טיפול)}`,
+      `דחיפות: ${record.דרגת_דחיפות}`,
+      deadlineLine,
+      record.יעד_החזרת_ממצאים_48_שעות
+        ? `יעד החזרת ממצאים (48 ש׳): ${formatHebrewDateTime(record.יעד_החזרת_ממצאים_48_שעות)}`
+        : '',
+      'לזיהוי שמי — יש להצליב מול מפתח הזיהוי במחשב הסגור בלבד.',
+    ].filter(Boolean);
+
+    return lines.join('\n');
   }
 
   async function handleExport(format: ExportFormat) {
@@ -650,13 +677,27 @@ export function MedicView({
                     {t.הערה_מנהלתית || '—'}
                   </td>
                   <td className="py-3 pr-3 pl-2">
-                    <button
-                      type="button"
-                      onClick={() => loadTrackingIntoForm(t)}
-                      className="text-xs font-medium text-[#1B365D] underline-offset-4 hover:underline"
-                    >
-                      טען לעריכה
-                    </button>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => loadTrackingIntoForm(t)}
+                        className="text-xs font-medium text-[#1B365D] underline-offset-4 hover:underline"
+                      >
+                        טען לעריכה
+                      </button>
+                      {t.סטטוס_טיפול !== 'סגור' && (
+                        <a
+                          href={buildWhatsAppShareUrl(buildCommanderReminderText(t))}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title="פתח הודעת תזכורת בלמ״ס ב-WhatsApp של החופ״ל לבחירת המפקד"
+                          className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-[#15803D]/35 bg-[#F0FDF4] px-2 py-1 text-[11px] font-semibold text-[#15803D] transition-colors hover:border-[#15803D] hover:bg-emerald-100"
+                        >
+                          <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                          תזכורת WhatsApp
+                        </a>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}

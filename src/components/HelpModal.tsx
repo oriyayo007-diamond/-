@@ -13,6 +13,7 @@ import { useViewport } from '../hooks/useViewport';
 import { useHelp } from './HelpContext';
 import { IdMappingReference } from './IdMappingReference';
 import { MobileThumb } from './MobileThumb';
+import { ScenariosAndFaqView } from './ScenariosAndFaqView';
 import { TrainingDeckModal } from './TrainingDeckModal';
 
 function matchesQuery(topic: HelpTopic, rawQuery: string): boolean {
@@ -40,6 +41,7 @@ export function HelpModal() {
   } = useHelp();
   const [searchQuery, setSearchQuery] = useState('');
   const [deckOpen, setDeckOpen] = useState(false);
+  const [modalTab, setModalTab] = useState<'guides' | 'scenarios' | 'faq'>('guides');
 
   const effectiveAudience = isAdmin ? activeAudience : 'user';
 
@@ -81,6 +83,7 @@ export function HelpModal() {
 
   function handleClose() {
     setSearchQuery('');
+    setModalTab('guides');
     closeHelp();
   }
 
@@ -131,9 +134,36 @@ export function HelpModal() {
           </div>
         </div>
 
-        {/* Audience Switcher — shown separately ONLY when ADMIN is signed in */}
-        {isAdmin && (
-          <div className="border-b border-[#E2E8F0] bg-white px-4 py-2 sm:px-6">
+        {/* Primary Mode Tabs + Admin Audience Switcher */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] bg-white px-4 py-2 sm:px-6">
+          <div
+            role="tablist"
+            aria-label="חלקי מרכז העזרה"
+            className="inline-flex w-full rounded-lg bg-[#E2E8F0]/70 p-1 sm:w-auto"
+          >
+            {[
+              { id: 'guides' as const, label: 'מדריכים מצולמים' },
+              { id: 'scenarios' as const, label: 'תסריטי מקרים' },
+              { id: 'faq' as const, label: 'שאלות ותשובות (FAQ)' },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={modalTab === tab.id}
+                onClick={() => setModalTab(tab.id)}
+                className={`flex-1 whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-semibold transition-colors sm:flex-none sm:px-3.5 ${
+                  modalTab === tab.id
+                    ? 'bg-white text-[#1B365D] shadow-xs'
+                    : 'text-[#475569] hover:text-[#0F172A]'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          {isAdmin && modalTab === 'guides' && (
             <div className="inline-flex w-full rounded-lg bg-[#E2E8F0]/70 p-1 sm:w-auto">
               <button
                 type="button"
@@ -141,7 +171,7 @@ export function HelpModal() {
                   setActiveAudience('user');
                   setActiveTopicId(null);
                 }}
-                className={`flex-1 whitespace-nowrap rounded-md px-4 py-1.5 text-xs font-semibold transition-colors sm:flex-none ${
+                className={`flex-1 whitespace-nowrap rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors sm:flex-none ${
                   effectiveAudience === 'user'
                     ? 'bg-white text-[#0F172A] shadow-xs'
                     : 'text-[#475569]'
@@ -155,7 +185,7 @@ export function HelpModal() {
                   setActiveAudience('admin');
                   setActiveTopicId(null);
                 }}
-                className={`flex-1 whitespace-nowrap rounded-md px-4 py-1.5 text-xs font-semibold transition-colors sm:flex-none ${
+                className={`flex-1 whitespace-nowrap rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors sm:flex-none ${
                   effectiveAudience === 'admin'
                     ? 'bg-[#1B365D] text-white shadow-xs'
                     : 'text-[#475569]'
@@ -164,10 +194,15 @@ export function HelpModal() {
                 אדמין ({isDesktop && searchQuery.trim() ? filteredAdminTopics.length : adminTopicsAll.length})
               </button>
             </div>
-          </div>
-        )}
+          )}
+        </div>
 
-        {/* Content Area: Desktop adds right-hand Search + Index Sidebar */}
+        {/* Content Area */}
+        {modalTab !== 'guides' ? (
+          <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
+            <ScenariosAndFaqView mode={modalTab} isAdmin={isAdmin} />
+          </div>
+        ) : (
         <div className="flex min-h-0 flex-1 overflow-hidden">
           {isDesktop && (
             <aside
@@ -359,10 +394,11 @@ export function HelpModal() {
             )}
           </div>
         </div>
+        )}
 
         {/* Footer */}
         <div className="flex items-center justify-between gap-2 border-t border-[#E2E8F0] bg-white px-4 py-3 sm:px-6">
-          {selectedTopic ? (
+          {modalTab === 'guides' && selectedTopic ? (
             <>
               <button
                 type="button"

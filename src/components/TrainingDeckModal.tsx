@@ -633,7 +633,8 @@ export function TrainingDeckModal({
                 <div>
                   <p className="text-sm font-bold text-[#0F172A]">מוכנים לעבודה?</p>
                   <p className="text-xs text-[#64748B]">
-                    ניתן לחזור למצגת זו בכל עת מתוך כפתור <strong>מדריך</strong>.
+                    ניתן לחזור למצגת זו, ל<strong>תסריטי המקרים</strong> ול<strong>שאלות ותשובות (FAQ)</strong>{' '}
+                    בכל עת מתוך כפתור <strong>מדריך</strong>.
                   </p>
                 </div>
                 {onOpenGuideTopic && (
