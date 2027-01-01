@@ -1,4 +1,4 @@
-import { FormEvent, useMemo, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Calendar,
@@ -14,13 +14,21 @@ import {
   MessageCircle,
   Pencil,
   Plus,
+  RefreshCw,
   Share2,
   Trash2,
   X,
 } from 'lucide-react';
-import { AvailabilitySlot, RequestRecord, TrackingRecord, UrgencyLevel } from '../types';
+import {
+  AvailabilitySlot,
+  BackendConfig,
+  RequestRecord,
+  TrackingRecord,
+  UrgencyLevel,
+} from '../types';
 import {
   evaluateDeadline,
+  formatHebrewDateTime,
   scanForm102Warnings,
   treatmentStatusLabel,
 } from '../lib/dateUtils';
@@ -29,6 +37,7 @@ import {
   buildUnitCode,
   COMPANIES,
   formatUnitLabel,
+  parseUnitId,
   PLATOONS,
 } from '../lib/unitUtils';
 import {
@@ -38,15 +47,19 @@ import {
   buildWhatsAppShareUrl,
   CALENDAR_CATEGORIES,
   CalendarEventCategory,
+  CalendarSyncSettings,
   deleteManualEvent,
   downloadIcsFile,
   ExportableCalendarEvent,
   formatManualUnitLabel,
   generateIcsContent,
+  loadCalendarSyncSettings,
   loadManualEvents,
   ManualCalendarEvent,
   matchesManualEventUnitFilter,
+  saveCalendarSyncSettings,
   shareScheduleNatively,
+  syncCalendarWithBackend,
   upsertManualEvent,
 } from '../lib/calendarUtils';
 import { useViewport } from '../hooks/useViewport';
@@ -116,6 +129,8 @@ interface ScheduleCalendarViewProps {
   infoTopicId: HelpTopicId;
   unitFilter?: UnitFilterValue;
   currentUserId?: string;
+  userPin?: string;
+  backendConfig?: BackendConfig;
   isLocalMode?: boolean;
   canManageManual?: boolean;
   onEditTracking?: (record: TrackingRecord) => void;
@@ -248,12 +263,12 @@ function parseUnitCodeToParts(unitCode?: string): {
   if (!unitCode || unitCode === 'ALL') {
     return { battalion: '', company: '', platoon: '' };
   }
-  const m = unitCode.toUpperCase().match(/^G([1-3])(?:P([1-5]))?(?:M([1-5]))?/);
-  if (!m) return { battalion: '', company: '', platoon: '' };
+  const parsed = parseUnitId(unitCode);
+  if (!parsed.isValid) return { battalion: '', company: '', platoon: '' };
   return {
-    battalion: m[1] || '',
-    company: m[2] || '',
-    platoon: m[3] || '',
+    battalion: parsed.battalion ? String(parsed.battalion) : '',
+    company: parsed.company ? String(parsed.company) : '',
+    platoon: parsed.platoon ? String(parsed.platoon) : '',
   };
 }
 
@@ -350,6 +365,8 @@ export function ScheduleCalendarView({
   infoTopicId,
   unitFilter,
   currentUserId,
+  userPin,
+  backendConfig,
   isLocalMode = false,
   canManageManual = true,
   onEditTracking,
@@ -389,6 +406,13 @@ export function ScheduleCalendarView({
   const [shareScope, setShareScope] = useState<ShareScope>('period');
   const [shareCopied, setShareCopied] = useState(false);
   const [statusNotice, setStatusNotice] = useState('');
+
+  // Auto Google Calendar sync state (via Apps Script CalendarApp)
+  const [syncSettings, setSyncSettings] = useState<CalendarSyncSettings>(() =>
+    loadCalendarSyncSettings()
+  );
+  const [syncing, setSyncing] = useState(false);
+  const lastSyncedSignatureRef = useRef<string>('');
 
   const todayKey = useMemo(() => toDateKey(new Date()), []);
   const weekStart = useMemo(() => startOfWeekSunday(anchorDate), [anchorDate]);
@@ -557,12 +581,128 @@ export function ScheduleCalendarView({
 
   const noteWarnings = useMemo(() => scanForm102Warnings(evNote), [evNote]);
 
-  function flashNotice(message: string) {
+  const flashNotice = useCallback((message: string) => {
     setStatusNotice(message);
     setTimeout(() => {
       setStatusNotice((prev) => (prev === message ? '' : prev));
     }, 2800);
+  }, []);
+
+  const syncableEvents = useMemo(
+    () => allFilteredItems.map(calendarItemToExportable),
+    [allFilteredItems]
+  );
+
+  const syncSignature = useMemo(
+    () =>
+      syncableEvents
+        .map((ev) => `${ev.uid}|${ev.date}|${ev.startTime || ''}|${ev.endTime || ''}|${ev.title}|${ev.location || ''}`)
+        .sort()
+        .join(';;'),
+    [syncableEvents]
+  );
+
+  const isLiveSyncReady = Boolean(
+    !isLocalMode && backendConfig?.mode === 'live' && currentUserId && userPin
+  );
+
+  const runCalendarSync = useCallback(
+    async (silent: boolean) => {
+      if (syncing) return;
+      if (!backendConfig || backendConfig.mode !== 'live' || isLocalMode) {
+        const next: CalendarSyncSettings = {
+          ...syncSettings,
+          lastSyncAt: new Date().toISOString(),
+          lastSyncCount: syncableEvents.length,
+          lastSyncStatus: 'local_pending',
+          lastSyncError: undefined,
+        };
+        saveCalendarSyncSettings(next);
+        setSyncSettings(next);
+        if (!silent) {
+          flashNotice('במצב מקומי הסנכרון החי מושהה — התחבר לשרת חי לסנכרון אוטומטי');
+        }
+        return;
+      }
+
+      setSyncing(true);
+      try {
+        const res = await syncCalendarWithBackend({
+          config: backendConfig,
+          userId: currentUserId,
+          pin: userPin,
+          events: syncableEvents,
+        });
+        if (res.ok) {
+          lastSyncedSignatureRef.current = syncSignature;
+          const next: CalendarSyncSettings = {
+            ...syncSettings,
+            calendarName: res.calendarName || syncSettings.calendarName || 'יומן חופ״לת (בלמ״ס)',
+            lastSyncAt: res.at || new Date().toISOString(),
+            lastSyncCount: res.synced ?? syncableEvents.length,
+            lastSyncStatus: res.skipped ? 'local_pending' : 'ok',
+            lastSyncError: undefined,
+          };
+          saveCalendarSyncSettings(next);
+          setSyncSettings(next);
+          if (!silent) {
+            flashNotice(`סונכרנו ${next.lastSyncCount ?? 0} אירועים ליומן Google`);
+          }
+        } else {
+          lastSyncedSignatureRef.current = syncSignature;
+          const next: CalendarSyncSettings = {
+            ...syncSettings,
+            lastSyncStatus: 'error',
+            lastSyncError: res.error || 'שגיאה בסנכרון ליומן Google',
+          };
+          saveCalendarSyncSettings(next);
+          setSyncSettings(next);
+          if (!silent) {
+            flashNotice(next.lastSyncError || 'שגיאה בסנכרון ליומן Google');
+          }
+        }
+      } finally {
+        setSyncing(false);
+      }
+    },
+    [
+      backendConfig,
+      currentUserId,
+      flashNotice,
+      isLocalMode,
+      syncSettings,
+      syncSignature,
+      syncableEvents,
+      syncing,
+      userPin,
+    ]
+  );
+
+  function handleToggleAutoSync(enabled: boolean) {
+    const next: CalendarSyncSettings = {
+      ...syncSettings,
+      autoSyncEnabled: enabled,
+    };
+    saveCalendarSyncSettings(next);
+    setSyncSettings(next);
+    if (enabled && isLiveSyncReady) {
+      lastSyncedSignatureRef.current = '';
+      flashNotice('סנכרון אוטומטי הופעל');
+    } else if (enabled) {
+      flashNotice('סנכרון אוטומטי נשמר ויפעל עם חיבור שרת חי');
+    } else {
+      flashNotice('סנכרון אוטומטי כובה');
+    }
   }
+
+  useEffect(() => {
+    if (!syncSettings.autoSyncEnabled || !isLiveSyncReady) return;
+    if (syncSignature === lastSyncedSignatureRef.current) return;
+    const timer = setTimeout(() => {
+      void runCalendarSync(true);
+    }, 1200);
+    return () => clearTimeout(timer);
+  }, [syncSettings.autoSyncEnabled, isLiveSyncReady, syncSignature, runCalendarSync]);
 
   function shift(delta: number) {
     setAnchorDate((prev) => addDays(prev, mode === 'week' ? delta * 7 : delta));
@@ -953,6 +1093,47 @@ export function ScheduleCalendarView({
             aria-label="תצוגה מקדימה לסיכום היומן לשיתוף"
             className="mt-3 w-full rounded-lg border border-[#E2E8F0] bg-white p-2.5 text-xs leading-relaxed text-[#334155]"
           />
+
+          {/* Automatic Google Calendar Sync (Apps Script CalendarApp) */}
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#CBD5E1] bg-white px-3.5 py-2.5">
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <label
+                htmlFor="autoCalSyncToggle"
+                className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-[#0F172A]"
+              >
+                <input
+                  id="autoCalSyncToggle"
+                  type="checkbox"
+                  checked={syncSettings.autoSyncEnabled}
+                  onChange={(e) => handleToggleAutoSync(e.target.checked)}
+                  className="h-4 w-4 rounded border-[#CBD5E1] accent-[#1B365D]"
+                />
+                <span>סנכרון אוטומטי ליומן Google</span>
+              </label>
+              <p className="text-[11px] text-[#64748B]">
+                {syncSettings.lastSyncStatus === 'ok' && syncSettings.lastSyncAt
+                  ? `סונכרן לאחרונה: ${formatHebrewDateTime(syncSettings.lastSyncAt)} (${syncSettings.lastSyncCount ?? 0} אירועים)`
+                  : syncSettings.lastSyncStatus === 'error'
+                  ? syncSettings.lastSyncError || 'שגיאה בסנכרון האחרון'
+                  : isLiveSyncReady
+                  ? 'מסנכרן אל יומן "יומן חופ״לת (בלמ״ס)" דרך Apps Script'
+                  : 'במצב מקומי הסנכרון יפעל לאחר חיבור שרת חי ועדכון Code.gs'}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              disabled={syncing}
+              onClick={() => void runCalendarSync(false)}
+              className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-lg border border-[#1B365D] bg-white px-3 text-xs font-semibold text-[#1B365D] hover:bg-[#EEF2F7] disabled:opacity-60"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`}
+                aria-hidden="true"
+              />
+              {syncing ? 'מסנכרן…' : 'סנכרן עכשיו'}
+            </button>
+          </div>
         </div>
       )}
 
@@ -1101,7 +1282,7 @@ export function ScheduleCalendarView({
                 type="text"
                 value={evAssigneeId}
                 onChange={(e) => setEvAssigneeId(e.target.value)}
-                placeholder="G1P1M1-04 / MEDIC-01"
+                placeholder="121-04 / 12H"
                 className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 font-mono text-sm text-[#0F172A]"
               />
             </div>
@@ -1131,7 +1312,7 @@ export function ScheduleCalendarView({
                 <option value="">כלל היחידה</option>
                 {BATTALIONS.map((g) => (
                   <option key={g} value={String(g)}>
-                    גדוד {g} (G{g})
+                    גדוד {g}
                   </option>
                 ))}
               </select>
@@ -1157,7 +1338,7 @@ export function ScheduleCalendarView({
                 <option value="">כל הפלוגות</option>
                 {COMPANIES.map((p) => (
                   <option key={p} value={String(p)}>
-                    פלוגה {p} (P{p})
+                    פלוגה {p}
                   </option>
                 ))}
               </select>
@@ -1180,7 +1361,7 @@ export function ScheduleCalendarView({
                 <option value="">כל המחלקות</option>
                 {PLATOONS.map((m) => (
                   <option key={m} value={String(m)}>
-                    מחלקה {m} (M{m})
+                    מחלקה {m}
                   </option>
                 ))}
               </select>

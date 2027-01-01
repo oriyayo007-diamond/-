@@ -84,7 +84,7 @@ export function LoginView({
           <option value="">בחר</option>
           {BATTALIONS.map((g) => (
             <option key={g} value={String(g)}>
-              G{g}
+              {g}
             </option>
           ))}
         </select>
@@ -102,7 +102,7 @@ export function LoginView({
           <option value="">ללא</option>
           {COMPANIES.map((p) => (
             <option key={p} value={String(p)}>
-              P{p}
+              {p}
             </option>
           ))}
         </select>
@@ -120,7 +120,7 @@ export function LoginView({
           <option value="">ללא</option>
           {PLATOONS.map((m) => (
             <option key={m} value={String(m)}>
-              M{m}
+              {m}
             </option>
           ))}
         </select>
@@ -136,11 +136,11 @@ export function LoginView({
           className="w-full rounded-lg border border-[#CBD5E1] bg-white px-2 py-2 text-xs font-medium text-[#0F172A]"
         >
           <option value="">חייל</option>
-          <option value="CMD">CMD</option>
-          <option value="MM">MM</option>
-          <option value="MP">MP</option>
-          <option value="MEDIC">MEDIC</option>
-          <option value="DUTY">DUTY</option>
+          <option value="MP">MP · מ״פ</option>
+          <option value="MM">MM · מ״מ</option>
+          <option value="C">C · מפקד כיתה</option>
+          <option value="H">H · חופ״ל</option>
+          <option value="T">T · משק תורנויות</option>
         </select>
       </div>
     </div>
@@ -233,7 +233,7 @@ export function LoginView({
               <h1 className="text-xl font-bold tracking-tight text-[#0F172A] sm:text-2xl">
                 כניסה למערכת
               </h1>
-              <InfoTrigger topicId="login-unit" label="הסבר על כניסה ומזהה G#P#M#" />
+              <InfoTrigger topicId="login-unit" label="הסבר על כניסה ומבנה מזהה משתמש" />
             </div>
 
             <form onSubmit={handleSubmit} className="mt-5 space-y-4">

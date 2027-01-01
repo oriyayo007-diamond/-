@@ -1,4 +1,5 @@
-import { UrgencyLevel } from '../types';
+import { BackendConfig, UrgencyLevel } from '../types';
+import { callBackend } from './backend';
 import { sanitizePlainText, isValidDateYMD, isValidTimeHM } from './security';
 import { formatUnitLabel, parseUnitId } from './unitUtils';
 
@@ -18,8 +19,8 @@ export interface ManualCalendarEvent {
   date: string; // YYYY-MM-DD
   startTime: string; // HH:mm
   endTime: string; // HH:mm
-  unitCode: string; // 'ALL' or 'G1', 'G1P2', 'G1P2M3'
-  assigneeId?: string; // Optional anonymous ID (e.g. G1P1M1-04 / MEDIC-01)
+  unitCode: string; // 'ALL' or '1', '12', '121'
+  assigneeId?: string; // Optional anonymous ID (e.g. 121-04 / 12H)
   category: CalendarEventCategory;
   urgency?: UrgencyLevel;
   note?: string;
@@ -452,5 +453,99 @@ export async function shareScheduleNatively(params: {
       return 'cancelled';
     }
     return 'unsupported';
+  }
+}
+
+const CALENDAR_SYNC_KEY = 'hofel_calendar_sync_settings_v1';
+
+export interface CalendarSyncSettings {
+  autoSyncEnabled: boolean;
+  calendarName?: string;
+  lastSyncAt?: string;
+  lastSyncCount?: number;
+  lastSyncStatus?: 'idle' | 'ok' | 'local_pending' | 'error';
+  lastSyncError?: string;
+}
+
+export function loadCalendarSyncSettings(): CalendarSyncSettings {
+  try {
+    const raw = localStorage.getItem(CALENDAR_SYNC_KEY);
+    if (!raw) return { autoSyncEnabled: false, lastSyncStatus: 'idle' };
+    const parsed = JSON.parse(raw) as Partial<CalendarSyncSettings>;
+    return {
+      autoSyncEnabled: Boolean(parsed.autoSyncEnabled),
+      calendarName: typeof parsed.calendarName === 'string' ? parsed.calendarName : undefined,
+      lastSyncAt: typeof parsed.lastSyncAt === 'string' ? parsed.lastSyncAt : undefined,
+      lastSyncCount: typeof parsed.lastSyncCount === 'number' ? parsed.lastSyncCount : undefined,
+      lastSyncStatus:
+        parsed.lastSyncStatus === 'ok' ||
+        parsed.lastSyncStatus === 'local_pending' ||
+        parsed.lastSyncStatus === 'error'
+          ? parsed.lastSyncStatus
+          : 'idle',
+      lastSyncError: typeof parsed.lastSyncError === 'string' ? parsed.lastSyncError : undefined,
+    };
+  } catch {
+    return { autoSyncEnabled: false, lastSyncStatus: 'idle' };
+  }
+}
+
+export function saveCalendarSyncSettings(next: CalendarSyncSettings): void {
+  try {
+    localStorage.setItem(CALENDAR_SYNC_KEY, JSON.stringify(next));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export async function syncCalendarWithBackend(params: {
+  config: BackendConfig;
+  userId?: string;
+  pin?: string;
+  events: ExportableCalendarEvent[];
+}): Promise<{
+  ok: boolean;
+  skipped?: boolean;
+  synced?: number;
+  calendarName?: string;
+  at?: string;
+  error?: string;
+}> {
+  if (params.config.mode !== 'live') {
+    return {
+      ok: true,
+      skipped: true,
+      synced: params.events.length,
+      at: new Date().toISOString(),
+    };
+  }
+  if (!params.userId || !params.pin) {
+    return { ok: false, error: 'נדרש אימות משתמש לסנכרון ליומן Google.' };
+  }
+  try {
+    const res = await callBackend<{
+      synced: number;
+      calendarName?: string;
+      at?: string;
+    }>(
+      'syncCalendar',
+      {
+        userId: params.userId,
+        pin: params.pin,
+        events: params.events.slice(0, 250),
+      },
+      params.config
+    );
+    return {
+      ok: true,
+      synced: res.synced ?? params.events.length,
+      calendarName: res.calendarName,
+      at: res.at || new Date().toISOString(),
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'שגיאה בסנכרון ליומן Google.',
+    };
   }
 }

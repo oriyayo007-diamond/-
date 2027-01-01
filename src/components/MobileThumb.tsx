@@ -83,7 +83,7 @@ export function MobileThumb({ topicId, size = 'sm' }: MobileThumbProps) {
           <div className={hl}>
             <div className="text-[#64748B]">מזהה משתמש</div>
             <div className="mt-0.5 rounded border border-[#CBD5E1] px-1.5 py-0.5 font-mono text-[#0F172A]">
-              G1P1M1-04
+              121-04
             </div>
             <div className="mt-1 text-[#64748B]">סיסמה (PIN)</div>
             <div className="mt-0.5 rounded border border-[#CBD5E1] px-1.5 py-0.5 font-mono text-[#0F172A]">
@@ -163,7 +163,7 @@ export function MobileThumb({ topicId, size = 'sm' }: MobileThumbProps) {
               <span className="font-mono text-[#0F172A]">REQ-1042</span>
               <span className="font-semibold text-[#15803D]">אושר</span>
             </div>
-            <div className="mt-0.5 text-[#475569]">סלוט: 09:30 · G1P1M1</div>
+            <div className="mt-0.5 text-[#475569]">סלוט: 09:30 · 121</div>
           </div>
           <div className={card}>
             <div className="font-semibold text-[#0F172A]">מעקב והפניות</div>
@@ -194,7 +194,7 @@ export function MobileThumb({ topicId, size = 'sm' }: MobileThumbProps) {
           </div>
           <div className={hl}>
             <div className="flex justify-between">
-              <span className="font-mono font-semibold text-[#0F172A]">G1P1M1-04</span>
+              <span className="font-mono font-semibold text-[#0F172A]">121-04</span>
               <span className="text-[#B91C1C]">דחוף</span>
             </div>
             <div className="mt-1 rounded border border-[#CBD5E1] px-1 py-0.5 text-[#475569]">
@@ -253,15 +253,15 @@ export function MobileThumb({ topicId, size = 'sm' }: MobileThumbProps) {
           <div className={card}>
             <div className="font-semibold text-[#0F172A]">סינון מסגרת</div>
             <div className="mt-1 flex gap-1">
-              <span className="flex-1 rounded border border-[#CBD5E1] py-0.5 text-center">G1</span>
-              <span className="flex-1 rounded border border-[#CBD5E1] py-0.5 text-center">P1</span>
-              <span className="flex-1 rounded border border-[#CBD5E1] py-0.5 text-center">M1</span>
+              <span className="flex-1 rounded border border-[#CBD5E1] py-0.5 text-center">ג׳ 1</span>
+              <span className="flex-1 rounded border border-[#CBD5E1] py-0.5 text-center">פ׳ 2</span>
+              <span className="flex-1 rounded border border-[#CBD5E1] py-0.5 text-center">מ׳ 1</span>
             </div>
           </div>
           <div className={hl}>
             <div className="font-semibold text-[#0F172A]">חלונות חסומים בלבד</div>
             <div className="mt-1 flex justify-between border-t border-[#F1F5F9] pt-1">
-              <span className="font-mono">G1P1M1-04</span>
+              <span className="font-mono">121-04</span>
               <span className="font-semibold text-[#B91C1C]">חסום</span>
             </div>
             <div className="mt-0.5 text-[#64748B]">ללא פרטים רפואיים</div>
@@ -281,7 +281,7 @@ export function MobileThumb({ topicId, size = 'sm' }: MobileThumbProps) {
           </div>
           <div className={hl}>
             <div className="flex justify-between">
-              <span className="font-mono font-semibold">MEDIC-01</span>
+              <span className="font-mono font-semibold">12H</span>
               <span className="text-[#15803D]">פעיל</span>
             </div>
             <div className="mt-1 flex items-center gap-1">

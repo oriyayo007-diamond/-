@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import {
   AvailabilitySlot,
+  BackendConfig,
   ExportFormat,
   RequestRecord,
   TrackingRecord,
@@ -31,6 +32,8 @@ import { ScheduleCalendarView } from './ScheduleCalendarView';
 
 interface MedicViewProps {
   userId?: string;
+  userPin?: string;
+  backendConfig?: BackendConfig;
   requests: RequestRecord[];
   tracking: TrackingRecord[];
   slots: AvailabilitySlot[];
@@ -51,6 +54,8 @@ interface MedicViewProps {
 
 export function MedicView({
   userId,
+  userPin,
+  backendConfig,
   requests,
   tracking,
   slots,
@@ -311,7 +316,7 @@ export function MedicView({
                   type="text"
                   value={trkSoldierId}
                   onChange={(e) => setTrkSoldierId(e.target.value)}
-                  placeholder="G1P1M1-04"
+                  placeholder="121-04"
                   required
                   className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 font-mono text-sm text-[#0F172A]"
                 />
@@ -321,7 +326,7 @@ export function MedicView({
                       parseUnitId(trkSoldierId).isValid ? 'text-[#15803D]' : 'text-[#64748B]'
                     }`}
                   >
-                    {formatUnitLabel(trkSoldierId) || 'פורמט: G[1-3]P[1-5]M[1-5]-XX'}
+                    {formatUnitLabel(trkSoldierId) || 'פורמט: [גדוד][פלוגה][מחלקה]-XX (לדוגמה: 121-04)'}
                   </p>
                 )}
               </div>
@@ -463,6 +468,8 @@ export function MedicView({
         infoTopicId="medic-slots"
         unitFilter={unitFilter}
         currentUserId={userId}
+        userPin={userPin}
+        backendConfig={backendConfig}
         isLocalMode={isLocalMode}
         onEditTracking={loadTrackingIntoForm}
         onDeleteSlot={onDeleteSlot}

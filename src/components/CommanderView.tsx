@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Check, Lock, Search, X } from 'lucide-react';
-import { AvailabilitySlot, RequestRecord, TrackingRecord } from '../types';
+import { AvailabilitySlot, BackendConfig, RequestRecord, TrackingRecord } from '../types';
 import {
   evaluateDeadline,
   formatHebrewDateTime,
@@ -13,6 +13,8 @@ import { ScheduleCalendarView } from './ScheduleCalendarView';
 
 interface CommanderViewProps {
   userId?: string;
+  userPin?: string;
+  backendConfig?: BackendConfig;
   requests: RequestRecord[];
   tracking: TrackingRecord[];
   slots?: AvailabilitySlot[];
@@ -24,6 +26,8 @@ interface CommanderViewProps {
 
 export function CommanderView({
   userId,
+  userPin,
+  backendConfig,
   requests,
   tracking,
   slots = [],
@@ -183,6 +187,9 @@ export function CommanderView({
         infoTopicId="commander-approve"
         unitFilter={unitFilter}
         currentUserId={userId}
+        userPin={userPin}
+        backendConfig={backendConfig}
+        isLocalMode={backendConfig?.mode === 'local'}
       />
 
       {/* Pending Approvals */}

@@ -103,7 +103,7 @@ export interface ManagedUser {
   userId: string;
   pin: string;
   role: UserRole;
-  unitCode: string; // "ALL", "G1", "G1P1", "G1P1M1", etc.
+  unitCode: string; // "ALL", "1", "12", "121", etc.
   label: string;
   active: boolean;
   isProtected?: boolean;

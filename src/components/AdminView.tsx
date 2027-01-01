@@ -310,7 +310,7 @@ export function AdminView({
                 type="text"
                 value={newId}
                 onChange={(e) => setNewId(e.target.value)}
-                placeholder="לדוגמה: MEDIC-11 או G2P3M1-CMD"
+                placeholder="לדוגמה: 12MP / 121MM / 12H"
                 required
                 className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 font-mono text-sm text-[#0F172A]"
               />
@@ -324,7 +324,7 @@ export function AdminView({
                 type="text"
                 value={newLabel}
                 onChange={(e) => setNewLabel(e.target.value)}
-                placeholder='לדוגמה: חופ"ל 11'
+                placeholder="לדוגמה: חופ״ל גדוד 1, פלוגה 2"
                 className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm text-[#0F172A]"
               />
             </div>
@@ -338,11 +338,11 @@ export function AdminView({
                 onChange={(e) => setNewRole(e.target.value as UserRole)}
                 className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm text-[#0F172A]"
               >
-                <option value="חופל">חופ״ל</option>
-                <option value="מפקד_ישיר">מפקד ישיר</option>
-                <option value="ממ">מ״מ</option>
-                <option value="מפ">מ״פ</option>
-                <option value="אחראי_תורנויות">אחראי תורנויות</option>
+                <option value="חופל">חופ״ל (H)</option>
+                <option value="מפקד_ישיר">מפקד כיתה (C)</option>
+                <option value="ממ">מ״מ (MM)</option>
+                <option value="מפ">מ״פ (MP)</option>
+                <option value="אחראי_תורנויות">משק תורנויות (T)</option>
                 <option value="חייל">חייל</option>
                 <option value="אדמין">אדמין</option>
               </select>
@@ -390,7 +390,7 @@ export function AdminView({
                   <option value="">כלל היחידה (ALL)</option>
                   {BATTALIONS.map((g) => (
                     <option key={g} value={String(g)}>
-                      גדוד {g} (G{g})
+                      גדוד {g}
                     </option>
                   ))}
                 </select>
@@ -409,7 +409,7 @@ export function AdminView({
                     <option value="">כל הפלוגות</option>
                     {COMPANIES.map((p) => (
                       <option key={p} value={String(p)}>
-                        P{p}
+                        פלוגה {p}
                       </option>
                     ))}
                   </select>
@@ -429,7 +429,7 @@ export function AdminView({
                     <option value="">כל המחלקות</option>
                     {PLATOONS.map((m) => (
                       <option key={m} value={String(m)}>
-                        M{m}
+                        מחלקה {m}
                       </option>
                     ))}
                   </select>
@@ -563,10 +563,10 @@ export function AdminView({
                           className="rounded-md border border-[#CBD5E1] bg-white px-2 py-1 font-mono text-xs text-[#0F172A]"
                         >
                           <option value="ALL">ALL</option>
-                          <option value="G1">G1</option>
-                          <option value="G2">G2</option>
-                          <option value="G3">G3</option>
-                          {!['ALL', 'G1', 'G2', 'G3'].includes(u.unitCode) && (
+                          <option value="1">גדוד 1 (1)</option>
+                          <option value="2">גדוד 2 (2)</option>
+                          <option value="3">גדוד 3 (3)</option>
+                          {!['ALL', '1', '2', '3'].includes(u.unitCode) && (
                             <option value={u.unitCode}>{u.unitCode}</option>
                           )}
                         </select>

@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { HelpCircle, Lock, LogOut, Menu, RefreshCw, Server, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronDown, HelpCircle, Lock, LogOut, Menu, RefreshCw, Server, X } from 'lucide-react';
 import {
   AuthSession,
   BackendConfig,
@@ -95,15 +95,16 @@ interface NavTab {
   label: string;
 }
 
+const ADMIN_SUB_TABS: NavTab[] = [
+  { id: 'admin', label: 'ניהול סיסמאות' },
+  { id: 'commander', label: 'פיקוד' },
+  { id: 'duty', label: 'תורנויות' },
+  { id: 'soldier', label: 'טופס חייל' },
+];
+
 function getTabsForRole(role: UserRole): NavTab[] {
   if (role === 'אדמין') {
-    return [
-      { id: 'admin', label: 'ניהול סיסמאות' },
-      { id: 'medic', label: 'ניהול חופ״ל' },
-      { id: 'commander', label: 'פיקוד' },
-      { id: 'duty', label: 'תורנויות' },
-      { id: 'soldier', label: 'טופס חייל' },
-    ];
+    return [{ id: 'medic', label: 'ניהול חופ״ל' }, ...ADMIN_SUB_TABS];
   }
   if (role === 'אחראי_תורנויות') {
     return [{ id: 'duty', label: 'חסימות תורנויות' }];
@@ -119,7 +120,7 @@ function getTabsForRole(role: UserRole): NavTab[] {
 }
 
 function getDefaultTabForRole(role: UserRole): SectionId {
-  if (role === 'אדמין') return 'admin';
+  if (role === 'אדמין') return 'medic';
   if (role === 'אחראי_תורנויות') return 'duty';
   if (role === 'חופל') return 'medic';
   if (['מפקד_ישיר', 'ממ', 'מפ'].includes(role)) return 'commander';
@@ -132,6 +133,8 @@ export default function App() {
   const [session, setSession] = useState<AuthSession | null>(null);
   const [activeTab, setActiveTab] = useState<SectionId>('soldier');
   const [menuOpen, setMenuOpen] = useState(false);
+  const [adminMenuOpen, setAdminMenuOpen] = useState(false);
+  const adminMenuRef = useRef<HTMLDivElement | null>(null);
   const [loginLoading, setLoginLoading] = useState(false);
   const [loginError, setLoginError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
@@ -163,6 +166,24 @@ export default function App() {
   useEffect(() => {
     refreshWebhookLog();
   }, [refreshWebhookLog]);
+
+  useEffect(() => {
+    if (!adminMenuOpen || !isDesktop) return;
+    function handleOutsideClick(e: MouseEvent) {
+      if (adminMenuRef.current && !adminMenuRef.current.contains(e.target as Node)) {
+        setAdminMenuOpen(false);
+      }
+    }
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') setAdminMenuOpen(false);
+    }
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [adminMenuOpen, isDesktop]);
 
   const navTabs = useMemo(
     () => (session ? getTabsForRole(session.role) : []),
@@ -260,6 +281,7 @@ export default function App() {
     setManagedUsers([]);
     setLoginError('');
     setMenuOpen(false);
+    setAdminMenuOpen(false);
     setShowIntegration(false);
   }
 
@@ -640,20 +662,91 @@ export default function App() {
           {/* Desktop inline navigation */}
           {isDesktop && session && (
             <nav className="flex items-center gap-6" aria-label="תצוגות ראשיות">
-              {navTabs.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => setActiveTab(t.id)}
-                  className={`shrink-0 whitespace-nowrap border-b-2 py-4 text-sm font-medium transition-colors ${
-                    activeTab === t.id
-                      ? 'border-[#1B365D] text-[#0F172A]'
-                      : 'border-transparent text-[#64748B] hover:text-[#0F172A]'
-                  }`}
-                >
-                  {t.label}
-                </button>
-              ))}
+              {isAdmin ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('medic');
+                      setAdminMenuOpen(false);
+                    }}
+                    className={`shrink-0 whitespace-nowrap border-b-2 py-4 text-sm font-medium transition-colors ${
+                      activeTab === 'medic'
+                        ? 'border-[#1B365D] text-[#0F172A]'
+                        : 'border-transparent text-[#64748B] hover:text-[#0F172A]'
+                    }`}
+                  >
+                    ניהול חופ״ל
+                  </button>
+
+                  <div ref={adminMenuRef} className="relative">
+                    <button
+                      type="button"
+                      aria-expanded={adminMenuOpen}
+                      aria-haspopup="menu"
+                      onClick={() => setAdminMenuOpen((v) => !v)}
+                      className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap border-b-2 py-4 text-sm font-medium transition-colors ${
+                        activeTab !== 'medic'
+                          ? 'border-[#1B365D] text-[#0F172A]'
+                          : 'border-transparent text-[#64748B] hover:text-[#0F172A]'
+                      }`}
+                    >
+                      <span>ניהול</span>
+                      <ChevronDown
+                        className={`h-4 w-4 transition-transform ${
+                          adminMenuOpen ? 'rotate-180' : ''
+                        }`}
+                        aria-hidden="true"
+                      />
+                    </button>
+
+                    {adminMenuOpen && (
+                      <div
+                        role="menu"
+                        aria-label="תפריט ניהול ותפקידים"
+                        className="absolute right-0 top-full z-40 mt-0.5 min-w-[200px] overflow-hidden rounded-xl border border-[#CBD5E1] bg-white py-1.5 shadow-lg"
+                      >
+                        {ADMIN_SUB_TABS.map((t) => (
+                          <button
+                            key={t.id}
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setActiveTab(t.id);
+                              setAdminMenuOpen(false);
+                            }}
+                            className={`flex w-full items-center justify-between px-4 py-2.5 text-right text-sm transition-colors ${
+                              activeTab === t.id
+                                ? 'bg-[#EEF2F7] font-semibold text-[#1B365D]'
+                                : 'text-[#334155] hover:bg-[#F5F6F8] hover:text-[#0F172A]'
+                            }`}
+                          >
+                            <span>{t.label}</span>
+                            {activeTab === t.id && (
+                              <span className="h-1.5 w-1.5 rounded-full bg-[#1B365D]" aria-hidden="true" />
+                            )}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </>
+              ) : (
+                navTabs.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setActiveTab(t.id)}
+                    className={`shrink-0 whitespace-nowrap border-b-2 py-4 text-sm font-medium transition-colors ${
+                      activeTab === t.id
+                        ? 'border-[#1B365D] text-[#0F172A]'
+                        : 'border-transparent text-[#64748B] hover:text-[#0F172A]'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))
+              )}
             </nav>
           )}
 
@@ -742,24 +835,87 @@ export default function App() {
                 </div>
 
                 {navTabs.length > 1 && (
-                  <nav className="grid grid-cols-1 gap-1 sm:grid-cols-2" aria-label="ניווט מכשיר">
-                    {navTabs.map((t) => (
-                      <button
-                        key={t.id}
-                        type="button"
-                        onClick={() => {
-                          setActiveTab(t.id);
-                          setMenuOpen(false);
-                        }}
-                        className={`flex min-h-[42px] items-center rounded-lg px-3 text-right text-sm font-medium transition-colors ${
-                          activeTab === t.id
-                            ? 'bg-[#1B365D] text-white'
-                            : 'text-[#334155] hover:bg-[#F5F6F8]'
-                        }`}
-                      >
-                        {t.label}
-                      </button>
-                    ))}
+                  <nav className="grid grid-cols-1 gap-1" aria-label="ניווט מכשיר">
+                    {isAdmin ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActiveTab('medic');
+                            setMenuOpen(false);
+                          }}
+                          className={`flex min-h-[42px] items-center rounded-lg px-3 text-right text-sm font-medium transition-colors ${
+                            activeTab === 'medic'
+                              ? 'bg-[#1B365D] text-white'
+                              : 'text-[#334155] hover:bg-[#F5F6F8]'
+                          }`}
+                        >
+                          ניהול חופ״ל
+                        </button>
+
+                        <button
+                          type="button"
+                          aria-expanded={adminMenuOpen}
+                          onClick={() => setAdminMenuOpen((v) => !v)}
+                          className={`flex min-h-[42px] items-center justify-between rounded-lg px-3 text-right text-sm font-medium transition-colors ${
+                            activeTab !== 'medic'
+                              ? 'bg-[#EEF2F7] text-[#1B365D]'
+                              : 'text-[#334155] hover:bg-[#F5F6F8]'
+                          }`}
+                        >
+                          <span>ניהול</span>
+                          <ChevronDown
+                            className={`h-4 w-4 transition-transform ${
+                              adminMenuOpen ? 'rotate-180' : ''
+                            }`}
+                            aria-hidden="true"
+                          />
+                        </button>
+
+                        {adminMenuOpen && (
+                          <div className="mr-3 grid grid-cols-1 gap-1 border-r-2 border-[#E2E8F0] pr-2 sm:grid-cols-2">
+                            {ADMIN_SUB_TABS.map((t) => (
+                              <button
+                                key={t.id}
+                                type="button"
+                                onClick={() => {
+                                  setActiveTab(t.id);
+                                  setAdminMenuOpen(false);
+                                  setMenuOpen(false);
+                                }}
+                                className={`flex min-h-[40px] items-center rounded-lg px-3 text-right text-sm font-medium transition-colors ${
+                                  activeTab === t.id
+                                    ? 'bg-[#1B365D] text-white'
+                                    : 'text-[#334155] hover:bg-[#F5F6F8]'
+                                }`}
+                              >
+                                {t.label}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </>
+                    ) : (
+                      <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
+                        {navTabs.map((t) => (
+                          <button
+                            key={t.id}
+                            type="button"
+                            onClick={() => {
+                              setActiveTab(t.id);
+                              setMenuOpen(false);
+                            }}
+                            className={`flex min-h-[42px] items-center rounded-lg px-3 text-right text-sm font-medium transition-colors ${
+                              activeTab === t.id
+                                ? 'bg-[#1B365D] text-white'
+                                : 'text-[#334155] hover:bg-[#F5F6F8]'
+                            }`}
+                          >
+                            {t.label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </nav>
                 )}
 
@@ -852,6 +1008,8 @@ export default function App() {
             {activeTab === 'commander' && (
               <CommanderView
                 userId={session.userId}
+                userPin={session.pin}
+                backendConfig={config}
                 requests={session.data.requests || []}
                 tracking={session.data.tracking || []}
                 slots={session.data.slots}
@@ -864,6 +1022,8 @@ export default function App() {
             {activeTab === 'medic' && (
               <MedicView
                 userId={session.userId}
+                userPin={session.pin}
+                backendConfig={config}
                 requests={session.data.requests || []}
                 tracking={session.data.tracking || []}
                 slots={session.data.slots || []}

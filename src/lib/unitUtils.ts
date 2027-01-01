@@ -7,18 +7,36 @@ export type BattalionNum = (typeof BATTALIONS)[number];
 export type CompanyNum = (typeof COMPANIES)[number];
 export type PlatoonNum = (typeof PLATOONS)[number];
 
+export const ROLE_ID_CODES = [
+  { code: 'MP', label: 'MP · מפקד פלוגה', role: 'מפ' },
+  { code: 'MM', label: 'MM · מפקד מחלקה', role: 'ממ' },
+  { code: 'C', label: 'C · מפקד כיתה', role: 'מפקד_ישיר' },
+  { code: 'H', label: 'H · חופ״ל', role: 'חופל' },
+  { code: 'T', label: 'T · משק תורנויות', role: 'אחראי_תורנויות' },
+] as const;
+
+export type RoleIdCode = (typeof ROLE_ID_CODES)[number]['code'];
+
 export interface ParsedUnitId {
   raw: string;
   normalized: string;
   battalion?: BattalionNum;
   company?: CompanyNum;
   platoon?: PlatoonNum;
-  unitPrefix: string; // e.g., "G1P2M3", "G1P2", "G1"
-  suffix?: string; // e.g., "04", "CMD", "MM", "MP", "MEDIC", "DUTY"
+  unitPrefix: string; // e.g., "121", "12", "1"
+  suffix?: string; // e.g., "MP", "MM", "C", "H", "T", "04"
   isValid: boolean;
 }
 
-const UNIT_REGEX = /^G([1-3])(?:P([1-5]))?(?:M([1-5]))?(?:-([A-Z0-9]+))?$/i;
+// New compact format: [battalion][company?][platoon?][MP|MM|C|H|T] or [digits]-[soldierNum]
+// Examples: 12MP, 121MM, 12H, 121C, 12T, 1T, 121-04
+const COMPACT_ROLE_REGEX = /^([1-3])(?:([1-5])(?:([1-5]))?)?(MP|MM|C|H|T)$/i;
+const COMPACT_UNIT_OR_SOLDIER_REGEX = /^([1-3])(?:([1-5])(?:([1-5]))?)?(?:-([A-Z0-9]+))?$/i;
+
+// Legacy G#P#M# format kept for backward compatibility with existing Sheets rows
+const LEGACY_UNIT_REGEX = /^G([1-3])(?:P([1-5]))?(?:M([1-5]))?(?:-([A-Z0-9]+))?$/i;
+
+const COMPACT_ROLE_SET = new Set(['MP', 'MM', 'C', 'H', 'T']);
 
 export function buildUnitCode(
   battalion?: number | '',
@@ -28,16 +46,19 @@ export function buildUnitCode(
 ): string {
   let code = '';
   if (battalion && battalion >= 1 && battalion <= 3) {
-    code += `G${battalion}`;
+    code += `${battalion}`;
     if (company && company >= 1 && company <= 5) {
-      code += `P${company}`;
+      code += `${company}`;
       if (platoon && platoon >= 1 && platoon <= 5) {
-        code += `M${platoon}`;
+        code += `${platoon}`;
       }
     }
   }
   const cleanSuffix = (suffix || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (code && cleanSuffix) {
+    if (COMPACT_ROLE_SET.has(cleanSuffix)) {
+      return `${code}${cleanSuffix}`;
+    }
     return `${code}-${cleanSuffix}`;
   }
   return code;
@@ -46,35 +67,72 @@ export function buildUnitCode(
 export function parseUnitId(input?: string | null): ParsedUnitId {
   const raw = String(input || '').trim();
   const normalized = raw.toUpperCase();
-  const match = normalized.match(UNIT_REGEX);
 
-  if (!match) {
+  // 1) Compact role format: 12MP, 121MM, 12H, 121C, 12T
+  const roleMatch = normalized.match(COMPACT_ROLE_REGEX);
+  if (roleMatch) {
+    const battalion = Number(roleMatch[1]) as BattalionNum;
+    const company = roleMatch[2] ? (Number(roleMatch[2]) as CompanyNum) : undefined;
+    const platoon = roleMatch[3] ? (Number(roleMatch[3]) as PlatoonNum) : undefined;
+    const suffix = roleMatch[4].toUpperCase();
+    const unitPrefix = `${battalion}${company ?? ''}${platoon ?? ''}`;
     return {
       raw,
       normalized,
-      unitPrefix: '',
-      isValid: false,
+      battalion,
+      company,
+      platoon,
+      unitPrefix,
+      suffix,
+      isValid: true,
     };
   }
 
-  const battalion = Number(match[1]) as BattalionNum;
-  const company = match[2] ? (Number(match[2]) as CompanyNum) : undefined;
-  const platoon = match[3] ? (Number(match[3]) as PlatoonNum) : undefined;
-  const suffix = match[4] || undefined;
+  // 2) Compact unit scope or soldier ID: 1, 12, 121, 121-04
+  const compactMatch = normalized.match(COMPACT_UNIT_OR_SOLDIER_REGEX);
+  if (compactMatch) {
+    const battalion = Number(compactMatch[1]) as BattalionNum;
+    const company = compactMatch[2] ? (Number(compactMatch[2]) as CompanyNum) : undefined;
+    const platoon = compactMatch[3] ? (Number(compactMatch[3]) as PlatoonNum) : undefined;
+    const suffix = compactMatch[4] || undefined;
+    const unitPrefix = `${battalion}${company ?? ''}${platoon ?? ''}`;
+    return {
+      raw,
+      normalized,
+      battalion,
+      company,
+      platoon,
+      unitPrefix,
+      suffix,
+      isValid: true,
+    };
+  }
 
-  let unitPrefix = `G${battalion}`;
-  if (company) unitPrefix += `P${company}`;
-  if (platoon) unitPrefix += `M${platoon}`;
+  // 3) Legacy G#P#M# fallback
+  const legacyMatch = normalized.match(LEGACY_UNIT_REGEX);
+  if (legacyMatch) {
+    const battalion = Number(legacyMatch[1]) as BattalionNum;
+    const company = legacyMatch[2] ? (Number(legacyMatch[2]) as CompanyNum) : undefined;
+    const platoon = legacyMatch[3] ? (Number(legacyMatch[3]) as PlatoonNum) : undefined;
+    const suffix = legacyMatch[4] || undefined;
+    const unitPrefix = `${battalion}${company ?? ''}${platoon ?? ''}`;
+    return {
+      raw,
+      normalized,
+      battalion,
+      company,
+      platoon,
+      unitPrefix,
+      suffix,
+      isValid: true,
+    };
+  }
 
   return {
     raw,
     normalized,
-    battalion,
-    company,
-    platoon,
-    unitPrefix,
-    suffix,
-    isValid: true,
+    unitPrefix: '',
+    isValid: false,
   };
 }
 
@@ -85,6 +143,10 @@ export function formatUnitLabel(input?: string | null): string {
   if (parsed.battalion) parts.push(`גדוד ${parsed.battalion}`);
   if (parsed.company) parts.push(`פלוגה ${parsed.company}`);
   if (parsed.platoon) parts.push(`מחלקה ${parsed.platoon}`);
+  const roleShort = getRoleSuffixLabel(parsed.suffix);
+  if (roleShort && COMPACT_ROLE_SET.has((parsed.suffix || '').toUpperCase())) {
+    parts.unshift(roleShort);
+  }
   return parts.join(' · ');
 }
 
@@ -133,7 +195,7 @@ export function isWithinCommanderScope(
     return viewerId.trim().toUpperCase() === target.normalized;
   }
 
-  // Battalions must match unless viewer is a global medic/duty with no battalion
+  // Battalions must match unless viewer has global scope
   if (viewer.battalion !== target.battalion) {
     return false;
   }
@@ -159,16 +221,19 @@ export function isWithinCommanderScope(
 
 export function getRoleSuffixLabel(suffix?: string): string {
   switch ((suffix || '').toUpperCase()) {
+    case 'C':
     case 'CMD':
-      return 'מפקד ישיר';
+      return 'מפקד כיתה';
     case 'MM':
       return 'מ"מ';
     case 'MP':
       return 'מ"פ';
+    case 'H':
     case 'MEDIC':
       return 'חופ"ל';
+    case 'T':
     case 'DUTY':
-      return 'אחראי תורנויות';
+      return 'משק תורנויות';
     default:
       return suffix ? `חייל #${suffix}` : '';
   }
@@ -176,12 +241,12 @@ export function getRoleSuffixLabel(suffix?: string): string {
 
 export function commanderIdForSoldier(soldierId: string): string {
   const parsed = parseUnitId(soldierId);
-  if (!parsed.isValid) return 'G1P1M1-CMD';
+  if (!parsed.isValid) return '121C';
   if (parsed.company && parsed.platoon) {
-    return `G${parsed.battalion}P${parsed.company}M${parsed.platoon}-CMD`;
+    return `${parsed.battalion}${parsed.company}${parsed.platoon}C`;
   }
   if (parsed.company) {
-    return `G${parsed.battalion}P${parsed.company}-MP`;
+    return `${parsed.battalion}${parsed.company}MP`;
   }
-  return `G${parsed.battalion}-MEDIC`;
+  return `${parsed.battalion}H`;
 }

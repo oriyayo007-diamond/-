@@ -25,7 +25,7 @@ export function UnitFilterBar({ value, onChange }: UnitFilterBarProps) {
         <option value="">כל הגדודים</option>
         {BATTALIONS.map((g) => (
           <option key={g} value={String(g)}>
-            גדוד {g} (G{g})
+            גדוד {g}
           </option>
         ))}
       </select>
@@ -39,7 +39,7 @@ export function UnitFilterBar({ value, onChange }: UnitFilterBarProps) {
         <option value="">כל הפלוגות</option>
         {COMPANIES.map((p) => (
           <option key={p} value={String(p)}>
-            פלוגה {p} (P{p})
+            פלוגה {p}
           </option>
         ))}
       </select>
@@ -53,7 +53,7 @@ export function UnitFilterBar({ value, onChange }: UnitFilterBarProps) {
         <option value="">כל המחלקות</option>
         {PLATOONS.map((m) => (
           <option key={m} value={String(m)}>
-            מחלקה {m} (M{m})
+            מחלקה {m}
           </option>
         ))}
       </select>

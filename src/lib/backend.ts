@@ -48,7 +48,7 @@ const ALLOWED_TREATMENT_STATUSES: TreatmentStatus[] = [
 const ALLOWED_URGENCIES: UrgencyLevel[] = ['רגילה', 'בינונית', 'דחופה'];
 
 const CONFIG_KEY = 'hofel_backend_config_v1';
-const STORE_KEY = 'hofel_local_store_v3';
+const STORE_KEY = 'hofel_local_store_v4';
 
 export const DEFAULT_APPS_SCRIPT_DEPLOYMENT = {
   version: 'Version 2',
@@ -69,44 +69,52 @@ declare global {
 
 export const DEMO_ACCOUNTS: DemoAccount[] = [
   {
-    userId: 'MEDIC-01',
+    userId: '12H',
     pin: '5501',
     role: 'חופל',
-    unitCode: 'ALL',
-    label: 'חופ"לים 1–10 · MEDIC-01',
-    scopeNote: 'חשבונות חופ"ל מוכנים: MEDIC-01 עד MEDIC-10 (PIN 5501–5510)',
+    unitCode: '12',
+    label: 'חופ״ל · גדוד 1, פלוגה 2',
+    scopeNote: 'קוד תפקיד H (חופ״ל)',
   },
   {
-    userId: 'G1P1-MP',
+    userId: '12MP',
     pin: '4444',
     role: 'מפ',
-    unitCode: 'G1P1',
-    label: 'מ"פ · G1P1',
-    scopeNote: 'גדוד 1 · פלוגה 1 (כל המחלקות M1–M5)',
+    unitCode: '12',
+    label: 'מ״פ · גדוד 1, פלוגה 2',
+    scopeNote: 'קוד תפקיד MP (כל המחלקות בפלוגה)',
   },
   {
-    userId: 'G1P1M1-CMD',
+    userId: '121MM',
+    pin: '3333',
+    role: 'ממ',
+    unitCode: '121',
+    label: 'מ״מ · גדוד 1, פלוגה 2, מחלקה 1',
+    scopeNote: 'קוד תפקיד MM (מחלקה 1)',
+  },
+  {
+    userId: '121C',
     pin: '2222',
     role: 'מפקד_ישיר',
-    unitCode: 'G1P1M1',
-    label: 'מפקד ישיר · G1P1M1',
-    scopeNote: 'חיילי G1P1M1 בלבד',
+    unitCode: '121',
+    label: 'מפקד כיתה · גדוד 1, פלוגה 2, מחלקה 1',
+    scopeNote: 'קוד תפקיד C (כיתה/מחלקה 1)',
   },
   {
-    userId: 'G1P1M1-04',
-    pin: '1111',
-    role: 'חייל',
-    unitCode: 'G1P1M1',
-    label: 'חייל · G1P1M1',
-    scopeNote: 'גדוד 1 · פלוגה 1 · מחלקה 1 (צפייה והגשה אישית)',
-  },
-  {
-    userId: 'G1-DUTY',
+    userId: '12T',
     pin: '6666',
     role: 'אחראי_תורנויות',
-    unitCode: 'G1',
-    label: 'אחראי תורנויות · G1',
-    scopeNote: 'תצוגת חסימות זמן בלבד לכל גדוד 1',
+    unitCode: '12',
+    label: 'משק תורנויות · גדוד 1, פלוגה 2',
+    scopeNote: 'קוד תפקיד T (חסימות זמן בלבד)',
+  },
+  {
+    userId: '121-04',
+    pin: '1111',
+    role: 'חייל',
+    unitCode: '121',
+    label: 'חייל · 121-04',
+    scopeNote: 'גדוד 1, פלוגה 2, מחלקה 1 (הגשה וצפייה אישית)',
   },
 ];
 
@@ -134,19 +142,6 @@ function dateYMD(offsetDays: number): string {
 
 function createInitialUsers(): ManagedUser[] {
   const now = new Date().toISOString();
-  const medics: ManagedUser[] = Array.from({ length: 10 }, (_, idx) => {
-    const num = idx + 1;
-    const padded = String(num).padStart(2, '0');
-    return {
-      userId: `MEDIC-${padded}`,
-      pin: `55${padded}`,
-      role: 'חופל',
-      unitCode: 'ALL',
-      label: `חופ"ל ${num}`,
-      active: true,
-      updatedAt: now,
-    };
-  });
 
   return [
     {
@@ -159,58 +154,66 @@ function createInitialUsers(): ManagedUser[] {
       isProtected: true,
       updatedAt: now,
     },
-    ...medics,
     {
-      userId: 'G1-MEDIC',
+      userId: '12H',
+      pin: '5501',
+      role: 'חופל',
+      unitCode: '12',
+      label: 'חופ״ל גדוד 1, פלוגה 2',
+      active: true,
+      updatedAt: now,
+    },
+    {
+      userId: '1H',
       pin: '5555',
       role: 'חופל',
-      unitCode: 'G1',
-      label: 'חופ"ל גדוד 1',
+      unitCode: '1',
+      label: 'חופ״ל גדוד 1',
       active: true,
       updatedAt: now,
     },
     {
-      userId: 'G1-DUTY',
+      userId: '12T',
       pin: '6666',
       role: 'אחראי_תורנויות',
-      unitCode: 'G1',
-      label: 'אחראי תורנויות גדוד 1',
+      unitCode: '12',
+      label: 'משק תורנויות גדוד 1, פלוגה 2',
       active: true,
       updatedAt: now,
     },
     {
-      userId: 'G1P1-MP',
+      userId: '12MP',
       pin: '4444',
       role: 'מפ',
-      unitCode: 'G1P1',
-      label: 'מ"פ פלוגה 1 גדוד 1',
+      unitCode: '12',
+      label: 'מ״פ גדוד 1, פלוגה 2',
       active: true,
       updatedAt: now,
     },
     {
-      userId: 'G1P1M2-MM',
+      userId: '121MM',
       pin: '3333',
       role: 'ממ',
-      unitCode: 'G1P1M2',
-      label: 'מ"מ מחלקה 2 פלוגה 1',
+      unitCode: '121',
+      label: 'מ״מ גדוד 1, פלוגה 2, מחלקה 1',
       active: true,
       updatedAt: now,
     },
     {
-      userId: 'G1P1M1-CMD',
+      userId: '121C',
       pin: '2222',
       role: 'מפקד_ישיר',
-      unitCode: 'G1P1M1',
-      label: 'מפקד ישיר מחלקה 1',
+      unitCode: '121',
+      label: 'מפקד כיתה גדוד 1, פלוגה 2, מחלקה 1',
       active: true,
       updatedAt: now,
     },
     {
-      userId: 'G1P1M1-04',
+      userId: '121-04',
       pin: '1111',
       role: 'חייל',
-      unitCode: 'G1P1M1',
-      label: 'חייל G1P1M1-04',
+      unitCode: '121',
+      label: 'חייל 121-04',
       active: true,
       updatedAt: now,
     },
@@ -223,7 +226,7 @@ function createInitialStore(): LocalStore {
     requests: [
       {
         מזהה_בקשה: 'REQ-104201',
-        מזהה_חייל: 'G1P1M1-04',
+        מזהה_חייל: '121-04',
         תאריך_בקשה: isoOffsetDays(0, 8, 15),
         ערוץ_קלט: 'WhatsApp',
         סוג_בקשה: 'שגרה',
@@ -233,7 +236,7 @@ function createInitialStore(): LocalStore {
       },
       {
         מזהה_בקשה: 'REQ-104198',
-        מזהה_חייל: 'G1P1M1-07',
+        מזהה_חייל: '121-07',
         תאריך_בקשה: isoOffsetDays(0, 7, 40),
         ערוץ_קלט: 'WebForm',
         סוג_בקשה: 'דחוף',
@@ -243,7 +246,7 @@ function createInitialStore(): LocalStore {
       },
       {
         מזהה_בקשה: 'REQ-104182',
-        מזהה_חייל: 'G1P1M2-09',
+        מזהה_חייל: '122-09',
         תאריך_בקשה: isoOffsetDays(-1, 16, 20),
         ערוץ_קלט: 'WebForm',
         סוג_בקשה: 'מעקב',
@@ -253,7 +256,7 @@ function createInitialStore(): LocalStore {
       },
       {
         מזהה_בקשה: 'REQ-104190',
-        מזהה_חייל: 'G1P2M3-03',
+        מזהה_חייל: '123-03',
         תאריך_בקשה: isoOffsetDays(0, 9, 5),
         ערוץ_קלט: 'WhatsApp',
         סוג_בקשה: 'שגרה',
@@ -263,7 +266,7 @@ function createInitialStore(): LocalStore {
       },
       {
         מזהה_בקשה: 'REQ-104175',
-        מזהה_חייל: 'G1P4M5-11',
+        מזהה_חייל: '145-11',
         תאריך_בקשה: isoOffsetDays(-2, 11, 10),
         ערוץ_קלט: 'WebForm',
         סוג_בקשה: 'מעקב',
@@ -273,7 +276,7 @@ function createInitialStore(): LocalStore {
       },
       {
         מזהה_בקשה: 'REQ-104215',
-        מזהה_חייל: 'G2P3M4-02',
+        מזהה_חייל: '234-02',
         תאריך_בקשה: isoOffsetDays(0, 10, 0),
         ערוץ_קלט: 'WebForm',
         סוג_בקשה: 'שגרה',
@@ -284,7 +287,7 @@ function createInitialStore(): LocalStore {
     ],
     tracking: [
       {
-        מזהה_חייל: 'G1P1M1-04',
+        מזהה_חייל: '121-04',
         סטטוס_טיפול: 'הפניה_חיצונית',
         מועד_תור_קבוע: isoOffsetDays(3, 11, 30),
         דרגת_דחיפות: 'בינונית',
@@ -294,7 +297,7 @@ function createInitialStore(): LocalStore {
         עודכן_לאחרונה: isoOffsetDays(-1, 14, 0),
       },
       {
-        מזהה_חייל: 'G1P1M2-09',
+        מזהה_חייל: '122-09',
         סטטוס_טיפול: 'מעקב_חופל',
         מועד_תור_קבוע: '',
         דרגת_דחיפות: 'רגילה',
@@ -304,7 +307,7 @@ function createInitialStore(): LocalStore {
         עודכן_לאחרונה: isoOffsetDays(-12, 10, 0),
       },
       {
-        מזהה_חייל: 'G1P2M3-03',
+        מזהה_חייל: '123-03',
         סטטוס_טיפול: 'רופא_יחידה',
         מועד_תור_קבוע: '',
         דרגת_דחיפות: 'דחופה',
@@ -314,7 +317,7 @@ function createInitialStore(): LocalStore {
         עודכן_לאחרונה: isoOffsetDays(-8, 12, 0),
       },
       {
-        מזהה_חייל: 'G1P4M5-11',
+        מזהה_חייל: '145-11',
         סטטוס_טיפול: 'הפניה_חיצונית',
         מועד_תור_קבוע: isoOffsetDays(1, 8, 45),
         דרגת_דחיפות: 'דחופה',
@@ -324,13 +327,13 @@ function createInitialStore(): LocalStore {
         עודכן_לאחרונה: isoOffsetDays(-2, 15, 30),
       },
       {
-        מזהה_חייל: 'G3P5M1-06',
+        מזהה_חייל: '351-06',
         סטטוס_טיפול: 'מעקב_חופל',
         מועד_תור_קבוע: '',
         דרגת_דחיפות: 'בינונית',
         יעד_גג_14_יום: isoOffsetDays(9, 16, 0),
         יעד_החזרת_ממצאים_48_שעות: '',
-        הערה_מנהלתית: 'תזכורת שבועית מול מ"פ G3P5',
+        הערה_מנהלתית: 'תזכורת שבועית מול מ"פ 35MP',
         עודכן_לאחרונה: isoOffsetDays(-5, 9, 0),
       },
     ],
@@ -342,7 +345,7 @@ function createInitialStore(): LocalStore {
         endTime: '10:00',
         status: 'משובץ',
         assignedReqId: 'REQ-104182',
-        assignedSoldierId: 'G1P1M2-09',
+        assignedSoldierId: '122-09',
       },
       {
         id: 'SLT-02',
@@ -351,7 +354,7 @@ function createInitialStore(): LocalStore {
         endTime: '10:30',
         status: 'משובץ',
         assignedReqId: 'REQ-104175',
-        assignedSoldierId: 'G1P4M5-11',
+        assignedSoldierId: '145-11',
       },
       {
         id: 'SLT-03',
@@ -386,20 +389,20 @@ function createInitialStore(): LocalStore {
       {
         id: 'WH-001',
         timestamp: isoOffsetDays(0, 8, 16),
-        targetId: 'G1P1M1-CMD',
+        targetId: '121C',
         targetRole: 'מפקד_ישיר',
         type: 'APPROVAL_NEEDED',
         message:
-          'בקשת מפגש חופ"ל (שגרה) מחייל G1P1M1-04. אילוצים: פנוי אחרי השעה 13:00. לאישור אוטומטי השב: אשר REQ-104201',
+          'בקשת מפגש חופ"ל (שגרה) מחייל 121-04. אילוצים: פנוי אחרי השעה 13:00. לאישור אוטומטי השב: אשר REQ-104201',
       },
       {
         id: 'WH-002',
         timestamp: isoOffsetDays(0, 7, 41),
-        targetId: 'MEDIC-01',
+        targetId: '12H',
         targetRole: 'חופל',
         type: 'URGENT_ALERT',
         message:
-          'התראה דחופה: בקשת מפגש חופ"ל מחייל G1P1M1-07 (REQ-104198). ממתין לאישור מפקד ישיר G1P1M1-CMD.',
+          'התראה דחופה: בקשת מפגש חופ"ל מחייל 121-07 (REQ-104198). ממתין לאישור מפקד כיתה 121C.',
       },
     ],
   };
@@ -554,13 +557,13 @@ function resolveAccount(store: LocalStore, userId: string, pin: string): Managed
   if (!parsed.isValid) return null;
 
   const suffix = (parsed.suffix || '').toUpperCase();
-  if (suffix === 'CMD' && cleanPin === '2222') {
+  if ((suffix === 'C' || suffix === 'CMD') && cleanPin === '2222') {
     return {
       userId: parsed.normalized,
       pin: cleanPin,
       role: 'מפקד_ישיר',
       unitCode: parsed.unitPrefix,
-      label: `מפקד ישיר · ${parsed.unitPrefix}`,
+      label: `מפקד כיתה · ${parsed.unitPrefix}`,
       active: true,
     };
   }
@@ -584,7 +587,7 @@ function resolveAccount(store: LocalStore, userId: string, pin: string): Managed
       active: true,
     };
   }
-  if (suffix === 'MEDIC' && cleanPin === '5555') {
+  if ((suffix === 'H' || suffix === 'MEDIC') && cleanPin === '5555') {
     return {
       userId: parsed.normalized,
       pin: cleanPin,
@@ -594,13 +597,13 @@ function resolveAccount(store: LocalStore, userId: string, pin: string): Managed
       active: true,
     };
   }
-  if (suffix === 'DUTY' && cleanPin === '6666') {
+  if ((suffix === 'T' || suffix === 'DUTY') && cleanPin === '6666') {
     return {
       userId: parsed.normalized,
       pin: cleanPin,
       role: 'אחראי_תורנויות',
       unitCode: parsed.unitPrefix,
-      label: `אחראי תורנויות · ${parsed.unitPrefix}`,
+      label: `משק תורנויות · ${parsed.unitPrefix}`,
       active: true,
     };
   }
@@ -864,10 +867,14 @@ function localDispatch<T>(action: string, payload: Record<string, unknown>): T {
       store.requests.unshift(record);
 
       const cmdId = commanderIdForSoldier(soldierId);
+      const soldierUnit = parseUnitId(soldierId);
+      const medicTarget = soldierUnit.isValid
+        ? `${soldierUnit.battalion}${soldierUnit.company || ''}H`
+        : '12H';
       store.webhookLog.unshift({
         id: `WH-${Date.now().toString().slice(-4)}`,
         timestamp: new Date().toISOString(),
-        targetId: requestType === 'דחוף' ? 'MEDIC-01' : cmdId,
+        targetId: requestType === 'דחוף' ? medicTarget : cmdId,
         targetRole: requestType === 'דחוף' ? 'חופל' : 'מפקד_ישיר',
         type: requestType === 'דחוף' ? 'URGENT_ALERT' : 'APPROVAL_NEEDED',
         message: `בקשת מפגש חופ"ל (${requestType}) מחייל ${soldierId}. אילוצים: ${constraints}. לאישור אוטומטי השב: אשר ${reqId}`,

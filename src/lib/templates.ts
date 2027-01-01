@@ -13,12 +13,12 @@ async function callBackend(action, payload = {}) {
   return json.data;
 }
 
-// דוגמה לכניסת מפקד או חייל (בפורמט G#P#M#):
-// const dashboard = await callBackend('loginAndFetch', { userId: 'G1P1M1-CMD', pin: '2222' });`;
+// דוגמה לכניסת מפקד או חייל (פורמט גדוד+פלוגה+מחלקה+תפקיד):
+// const dashboard = await callBackend('loginAndFetch', { userId: '121MM', pin: '3333' });`;
 
 export const WEBHOOK_INBOUND_SUBMIT = `{
   "action": "submitRequest",
-  "soldierId": "G1P1M1-04",
+  "soldierId": "121-04",
   "channel": "WhatsApp",
   "requestType": "שגרה",
   "constraints": "פנוי אחה\\"צ"
@@ -30,10 +30,10 @@ export const WEBHOOK_INBOUND_APPROVE = `{
 }`;
 
 export const WEBHOOK_OUTBOUND_SAMPLE = `{
-  "targetId": "G1P1M1-CMD",
+  "targetId": "121C",
   "targetRole": "חופל",
   "type": "APPROVAL_NEEDED",
-  "message": "בקשת מפגש חופ\\"ל (שגרה) מחייל G1P1M1-04. אילוצים: פנוי אחה\\"צ. לאישור אוטומטי השב: אשר REQ-104201"
+  "message": "בקשת מפגש חופ\\"ל (שגרה) מחייל 121-04. אילוצים: פנוי אחה\\"צ. לאישור אוטומטי השב: אשר REQ-104201"
 }`;
 
 export const GITHUB_ACTIONS_YAML = `name: Deploy to GitHub Pages
@@ -121,6 +121,7 @@ function doPost(e) {
     else if (action === 'upsertUser') data = upsertUser(body);
     else if (action === 'deleteUser') data = deleteUser(body);
     else if (action === 'sendBackupEmail') data = sendBackupEmail(body);
+    else if (action === 'syncCalendar') data = syncCalendar(body);
     else throw new Error('Unknown action: ' + action);
 
     return jsonOut({ ok: true, data: data });
@@ -160,10 +161,11 @@ function ensureSheets() {
   if (usersSheet.getLastRow() < 2) {
     var now = new Date().toISOString();
     usersSheet.appendRow(['oriyayo007', '140868', 'אדמין', 'ALL', 'בעלת החשבון (Admin מלא)', true, true, now]);
-    for (var i = 1; i <= 10; i++) {
-      var pad = (i < 10 ? '0' : '') + i;
-      usersSheet.appendRow(['MEDIC-' + pad, '55' + pad, 'חופל', 'ALL', 'חופ"ל ' + i, true, false, now]);
-    }
+    usersSheet.appendRow(['12MP', '4444', 'מפ', '12', 'מ"פ גדוד 1, פלוגה 2', true, false, now]);
+    usersSheet.appendRow(['121MM', '3333', 'ממ', '121', 'מ"מ גדוד 1, פלוגה 2, מחלקה 1', true, false, now]);
+    usersSheet.appendRow(['121C', '2222', 'מפקד_ישיר', '121', 'מפקד כיתה גדוד 1, פלוגה 2, מחלקה 1', true, false, now]);
+    usersSheet.appendRow(['12H', '5501', 'חופל', '12', 'חופ"ל גדוד 1, פלוגה 2', true, false, now]);
+    usersSheet.appendRow(['12T', '6666', 'אחראי_תורנויות', '12', 'משק תורנויות גדוד 1, פלוגה 2', true, false, now]);
   }
   getOrCreateSheet(SHEET_NAMES.requests, [
     'מזהה_בקשה', 'מזהה_חייל', 'תאריך_בקשה', 'ערוץ_קלט', 'סוג_בקשה', 'אילוצי_זמינות', 'סטטוס_אישור_מפקד', 'מזהה_סלוט_משובץ'
@@ -489,4 +491,142 @@ function runScheduledDailyBackup() {
     body: 'גיבוי מלא של גיליונות המערכת.',
     attachments: [Utilities.newBlob(JSON.stringify(payload), 'application/json', 'hofel_backup_' + dateTag + '.json')]
   });
+}
+
+/**
+ * ===== סנכרון אוטומטי ל-Google Calendar (CalendarApp) =====
+ * להפעלה חד-פעמית: הרץ setupAutoCalendarSyncTrigger() מתוך Apps Script ואשר הרשאת Calendar.
+ */
+function getOrCreateHopeletCalendar() {
+  var props = PropertiesService.getScriptProperties();
+  var calId = props.getProperty('HOFEL_CALENDAR_ID');
+  if (calId) {
+    var existing = CalendarApp.getCalendarById(calId);
+    if (existing) return existing;
+  }
+  var calName = 'יומן חופ״לת (בלמ״ס)';
+  var created = CalendarApp.createCalendar(calName, { timeZone: 'Asia/Jerusalem' });
+  props.setProperty('HOFEL_CALENDAR_ID', created.getId());
+  return created;
+}
+
+function parseEventDateRange(ev) {
+  if (!ev || !/^\\d{4}-\\d{2}-\\d{2}$/.test(String(ev.date || ''))) return null;
+  var dParts = String(ev.date).split('-').map(Number);
+  if (ev.allDay) {
+    return { allDay: true, start: new Date(dParts[0], dParts[1] - 1, dParts[2]) };
+  }
+  var sParts = String(ev.startTime || '09:00').split(':').map(Number);
+  var eParts = String(ev.endTime || '').split(':').map(Number);
+  var start = new Date(dParts[0], dParts[1] - 1, dParts[2], sParts[0] || 9, sParts[1] || 0, 0);
+  var end = (eParts.length === 2 && !isNaN(eParts[0]))
+    ? new Date(dParts[0], dParts[1] - 1, dParts[2], eParts[0], eParts[1] || 0, 0)
+    : new Date(start.getTime() + 30 * 60000);
+  if (end.getTime() <= start.getTime()) end = new Date(start.getTime() + 30 * 60000);
+  return { allDay: false, start: start, end: end };
+}
+
+function syncEventsArrayToCalendar(events) {
+  var cal = getOrCreateHopeletCalendar();
+  var windowStart = new Date(Date.now() - 30 * 86400000);
+  var windowEnd = new Date(Date.now() + 180 * 86400000);
+  var existingEvents = cal.getEvents(windowStart, windowEnd);
+  var byTag = {};
+  existingEvents.forEach(function(e) {
+    var desc = e.getDescription() || '';
+    var m = desc.match(/\\[HOFEL:([^\\]]+)\\]/);
+    if (m && m[1]) byTag[m[1]] = e;
+  });
+
+  var created = 0;
+  var updated = 0;
+  var seen = {};
+
+  (events || []).forEach(function(ev) {
+    if (!ev || !ev.uid || !ev.title) return;
+    var uid = String(ev.uid).replace(/[^A-Za-z0-9_.-]/g, '');
+    if (!uid) return;
+    var range = parseEventDateRange(ev);
+    if (!range) return;
+    seen[uid] = true;
+    var tag = '[HOFEL:' + uid + ']';
+    var desc = [String(ev.description || ''), tag].filter(Boolean).join('\\n');
+    var loc = String(ev.location || '');
+    var prev = byTag[uid];
+
+    if (prev) {
+      prev.setTitle(String(ev.title));
+      prev.setDescription(desc);
+      if (loc) prev.setLocation(loc);
+      if (range.allDay) prev.setAllDayDate(range.start);
+      else prev.setTime(range.start, range.end);
+      updated++;
+    } else {
+      var opts = { description: desc, location: loc };
+      if (range.allDay) cal.createAllDayEvent(String(ev.title), range.start, opts);
+      else cal.createEvent(String(ev.title), range.start, range.end, opts);
+      created++;
+    }
+  });
+
+  return {
+    calendarId: cal.getId(),
+    calendarName: cal.getName(),
+    synced: created + updated,
+    created: created,
+    updated: updated,
+    at: new Date().toISOString()
+  };
+}
+
+function syncCalendar(body) {
+  var caller = requireUser(body, ['אדמין', 'חופל', 'מפקד_ישיר', 'ממ', 'מפ']);
+  var events = Array.isArray(body.events) ? body.events.slice(0, 250) : [];
+  var result = syncEventsArrayToCalendar(events);
+  appendAuditLog('CALENDAR_SYNC', caller.userId + ' -> ' + result.synced + ' events');
+  return result;
+}
+
+function setupAutoCalendarSyncTrigger() {
+  ScriptApp.getProjectTriggers()
+    .filter(function(t) { return t.getHandlerFunction() === 'runScheduledCalendarSync'; })
+    .forEach(function(t) { ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('runScheduledCalendarSync').timeBased().everyHours(1).create();
+  runScheduledCalendarSync();
+}
+
+function runScheduledCalendarSync() {
+  ensureSheets();
+  var events = [];
+  readObjects(SHEET_NAMES.slots).forEach(function(s) {
+    if (!s.date) return;
+    events.push({
+      uid: 'slot-' + s.id,
+      title: s.status === 'פנוי' ? ('סלוט יחידה פנוי (' + s.id + ')') : ('תור חופ״ל משובץ · ' + (s.assignedSoldierId || 'חייל')),
+      date: String(s.date).slice(0, 10),
+      startTime: String(s.startTime || '09:00'),
+      endTime: String(s.endTime || '09:30'),
+      location: 'חופ״ל',
+      description: 'מזהה סלוט: ' + s.id
+    });
+  });
+  readObjects(SHEET_NAMES.tracking).forEach(function(t) {
+    if (String(t['סטטוס_טיפול']) === 'סגור') return;
+    if (t['מועד_תור_קבוע']) {
+      var d = new Date(t['מועד_תור_קבוע']);
+      if (!isNaN(d.getTime())) {
+        var ymd = Utilities.formatDate(d, 'Asia/Jerusalem', 'yyyy-MM-dd');
+        var hm = Utilities.formatDate(d, 'Asia/Jerusalem', 'HH:mm');
+        events.push({
+          uid: 'appt-' + t['מזהה_חייל'] + '-' + ymd,
+          title: 'תור קבוע · ' + t['מזהה_חייל'],
+          date: ymd,
+          startTime: hm,
+          location: 'חופ״ל',
+          description: 'הערה מנהלתית: ' + String(t['הערה_מנהלתית'] || '')
+        });
+      }
+    }
+  });
+  syncEventsArrayToCalendar(events);
 }`;
